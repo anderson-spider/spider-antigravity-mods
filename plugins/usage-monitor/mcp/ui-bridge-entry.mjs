@@ -16,9 +16,14 @@ import {
   applyHostFonts,
   applyHostStyleVariables,
 } from '@modelcontextprotocol/ext-apps';
+import {
+  MCP_CHUNK_PATH,
+  getClientTransportCaps,
+  resolveMcpApiToolResult,
+} from '../shared/mcp-transport.mjs';
 
 const MAX_IN_FLIGHT = 4;
-const MCP_APP_VERSION = '2.0.0';
+const MCP_APP_VERSION = '2.0.1';
 const VALID_TABS = new Set(['overview', 'consumption', 'steps', 'settings']);
 
 if (typeof document !== 'undefined' && document.documentElement) {
@@ -236,40 +241,32 @@ async function mcpAppFetch(input, init = {}) {
     if (signal?.aborted) {
       throw createAbortError();
     }
-    const args = parseApiRequest(input, init);
+    const args = {
+      ...parseApiRequest(input, init),
+      transport: getClientTransportCaps(),
+    };
     const result = await app.callServerTool({
       name: 'usage_monitor_api',
       arguments: args,
     });
-    if (signal?.aborted) {
-      throw createAbortError();
-    }
-
-    const structured = result?.structuredContent;
-    if (structured && typeof structured === 'object' && 'status' in structured) {
-      const status = Number(structured.status || 200);
-      const ok = Boolean(structured.ok ?? (status >= 200 && status < 300));
-      const data = structured.data ?? {};
-      return {
-        ok,
-        status,
-        async json() {
-          return data;
-        },
-      };
-    }
-
-    const errorText = Array.isArray(result?.content)
-      ? result.content
-          .filter((c) => c?.type === 'text' && typeof c.text === 'string')
-          .map((c) => c.text)
-          .join('\n')
-      : '';
+    const resolved = await resolveMcpApiToolResult(
+      result,
+      (chunkQuery) =>
+        app.callServerTool({
+          name: 'usage_monitor_api',
+          arguments: {
+            path: MCP_CHUNK_PATH,
+            method: 'GET',
+            query: chunkQuery,
+          },
+        }),
+      signal
+    );
     return {
-      ok: !result?.isError,
-      status: result?.isError ? 500 : 200,
+      ok: resolved.ok,
+      status: resolved.status,
       async json() {
-        return result?.isError ? { error: errorText || 'MCP tool call failed' } : {};
+        return resolved.data;
       },
     };
   } finally {

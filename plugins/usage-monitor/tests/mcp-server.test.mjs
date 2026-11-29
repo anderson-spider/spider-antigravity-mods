@@ -12,6 +12,13 @@ import {
   formatDashboardSummary,
   formatSessionHealthSummary,
 } from '../mcp/server.mjs';
+import {
+  DEFAULT_MAX_FRAME_BYTES,
+  ENCODING_GZIP_BASE64,
+  ENCODING_UTF8,
+  MCP_CHUNK_PATH,
+  resolveMcpApiToolResult,
+} from '../shared/mcp-transport.mjs';
 
 const TEST_DIR = dirname(fileURLToPath(import.meta.url));
 const PLUGIN_DIR = dirname(TEST_DIR);
@@ -28,7 +35,7 @@ async function sendRpc(server, messages, msg) {
 }
 
 describe('Usage Monitor MCP App server', () => {
-  it('completes initialize and ping handshakes with v2.0.0', async () => {
+  it('completes initialize and ping handshakes with v2.0.1', async () => {
     const out = [];
     const srv = createMcpServer({
       write: (line) => out.push(line),
@@ -37,7 +44,7 @@ describe('Usage Monitor MCP App server', () => {
       readHealthCardHtml: async () => '<html></html>',
     });
 
-    assert.equal(SERVER_VERSION, '2.0.0');
+    assert.equal(SERVER_VERSION, '2.0.1');
 
     const [init] = await sendRpc(srv, out, {
       jsonrpc: '2.0',
@@ -49,7 +56,7 @@ describe('Usage Monitor MCP App server', () => {
     assert.deepEqual(init.result.capabilities, { tools: {}, resources: {} });
     assert.deepEqual(init.result.serverInfo, {
       name: 'usage-monitor',
-      version: '2.0.0',
+      version: '2.0.1',
     });
 
     const [pong] = await sendRpc(srv, out, {
@@ -504,6 +511,342 @@ describe('Usage Monitor MCP App server', () => {
     assert.equal(out.length, 2, 'receive() must settle only after async responses are written');
     assert.equal(JSON.parse(out[0]).id, 100);
     assert.equal(JSON.parse(out[1]).id, 101);
+  });
+
+  it('compresses oversized usage_monitor_api payloads into a single gzip+base64 frame when it fits maxFrameBytes', async () => {
+    const out = [];
+    const maxFrameBytes = 8192;
+    const largePayload = {
+      activeConversation: {
+        cascadeId: 'conv-compress-single',
+        agents: Array.from({ length: 40 }, (_, i) => ({
+          agentId: `agent-${i}`,
+          recentSteps: Array.from({ length: 8 }, (_, s) => ({
+            stepIndex: s,
+            turnPrompt: 'Repeated prompt text that compresses very well under gzip '.repeat(4),
+            outputTokens: 100 + s,
+          })),
+        })),
+      },
+    };
+    const rawBody = JSON.stringify(largePayload);
+    assert.ok(Buffer.byteLength(rawBody, 'utf8') > maxFrameBytes * 4);
+
+    const srv = createMcpServer({
+      write: (line) => out.push(line),
+      dispatchApi: async () => ({ status: 200, body: rawBody }),
+      readDashboardHtml: async () => '<html></html>',
+      maxFrameBytes,
+    });
+
+    const [reply] = await sendRpc(srv, out, {
+      jsonrpc: '2.0',
+      id: 201,
+      method: 'tools/call',
+      params: {
+        name: 'usage_monitor_api',
+        arguments: {
+          path: '/api/telemetry',
+          method: 'GET',
+          transport: { encoding: ENCODING_GZIP_BASE64 },
+        },
+      },
+    });
+
+    assert.equal(out.length, 1);
+    assert.ok(
+      Buffer.byteLength(out[0], 'utf8') <= maxFrameBytes,
+      `Frame exceeded maxFrameBytes (${Buffer.byteLength(out[0], 'utf8')} > ${maxFrameBytes})`
+    );
+    assert.equal(reply.result.structuredContent.encoded.encoding, ENCODING_GZIP_BASE64);
+
+    let chunkCalls = 0;
+    const resolved = await resolveMcpApiToolResult(reply.result, async () => {
+      chunkCalls += 1;
+      throw new Error('Should not request chunks for single encoded frame');
+    });
+    assert.equal(chunkCalls, 0);
+    assert.equal(resolved.ok, true);
+    assert.equal(resolved.status, 200);
+    assert.deepEqual(resolved.data, largePayload);
+  });
+
+  it('chunks multi-frame gzip+base64 payloads strictly within maxFrameBytes and cleans up transfer state', async () => {
+    const out = [];
+    const maxFrameBytes = 4096;
+    // Generate pseudo-random high-entropy strings so gzip output still spans multiple 4 KiB frames
+    let seed = 0x12345678;
+    const nextHex = () => {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      return seed.toString(16).padStart(8, '0');
+    };
+    const largePayload = {
+      activeConversation: {
+        cascadeId: 'conv-gzip-chunked',
+        entries: Array.from({ length: 450 }, (_, i) => ({
+          i,
+          token: `${nextHex()}${nextHex()}${nextHex()}${nextHex()}`,
+          note: `🚀 sessão #${i} "quoted" \\ path`,
+        })),
+      },
+    };
+    const rawBody = JSON.stringify(largePayload);
+
+    const srv = createMcpServer({
+      write: (line) => out.push(line),
+      dispatchApi: async () => ({ status: 200, body: rawBody }),
+      readDashboardHtml: async () => '<html></html>',
+      maxFrameBytes,
+    });
+
+    let rpcId = 300;
+    const [initialReply] = await sendRpc(srv, out, {
+      jsonrpc: '2.0',
+      id: ++rpcId,
+      method: 'tools/call',
+      params: {
+        name: 'usage_monitor_api',
+        arguments: {
+          path: '/api/telemetry',
+          method: 'GET',
+          transport: { encoding: ENCODING_GZIP_BASE64 },
+        },
+      },
+    });
+
+    const firstChunk = initialReply.result.structuredContent.chunked;
+    assert.ok(firstChunk, 'Expected multi-chunk transfer');
+    assert.equal(firstChunk.encoding, ENCODING_GZIP_BASE64);
+    assert.equal(firstChunk.chunkIndex, 0);
+    assert.ok(firstChunk.totalChunks >= 3, `Expected >=3 chunks, got ${firstChunk.totalChunks}`);
+
+    let fetchedChunks = 0;
+    const resolved = await resolveMcpApiToolResult(initialReply.result, async (query) => {
+      fetchedChunks += 1;
+      const [chunkReply] = await sendRpc(srv, out, {
+        jsonrpc: '2.0',
+        id: ++rpcId,
+        method: 'tools/call',
+        params: {
+          name: 'usage_monitor_api',
+          arguments: {
+            path: MCP_CHUNK_PATH,
+            method: 'GET',
+            query,
+          },
+        },
+      });
+      return chunkReply.result;
+    });
+
+    assert.equal(fetchedChunks, firstChunk.totalChunks - 1);
+    assert.equal(resolved.ok, true);
+    assert.equal(resolved.status, 200);
+    assert.deepEqual(resolved.data, largePayload);
+
+    for (const line of out) {
+      const bytes = Buffer.byteLength(line, 'utf8');
+      assert.ok(
+        bytes <= maxFrameBytes,
+        `Every emitted stdio line must stay <= ${maxFrameBytes} bytes (got ${bytes})`
+      );
+    }
+
+    // Completed transfer must be freed immediately; re-fetching returns 410
+    const [expiredReply] = await sendRpc(srv, out, {
+      jsonrpc: '2.0',
+      id: ++rpcId,
+      method: 'tools/call',
+      params: {
+        name: 'usage_monitor_api',
+        arguments: {
+          path: MCP_CHUNK_PATH,
+          method: 'GET',
+          query: { transferId: firstChunk.transferId, chunkIndex: 1 },
+        },
+      },
+    });
+    assert.equal(expiredReply.result.isError, true);
+    assert.equal(expiredReply.result.structuredContent.status, 410);
+  });
+
+  it('chunks UTF-8 fallback payloads safely across surrogate pairs and JSON-escaped characters without exceeding maxFrameBytes', async () => {
+    const out = [];
+    const maxFrameBytes = 4096;
+    const trickyPayload = {
+      items: Array.from({ length: 140 }, (_, i) => ({
+        idx: i,
+        text: `Line ${i}: "quoted \\\\ slash" 🚀🧪🎉 café ação 日本語`,
+      })),
+    };
+    const rawBody = JSON.stringify(trickyPayload);
+
+    const srv = createMcpServer({
+      write: (line) => out.push(line),
+      dispatchApi: async () => ({ status: 200, body: rawBody }),
+      readDashboardHtml: async () => '<html></html>',
+      maxFrameBytes,
+    });
+
+    let rpcId = 400;
+    const [initialReply] = await sendRpc(srv, out, {
+      jsonrpc: '2.0',
+      id: ++rpcId,
+      method: 'tools/call',
+      params: {
+        name: 'usage_monitor_api',
+        arguments: {
+          path: '/api/telemetry',
+          method: 'GET',
+          transport: { encoding: ENCODING_UTF8 },
+        },
+      },
+    });
+
+    assert.equal(initialReply.result.structuredContent.chunked.encoding, ENCODING_UTF8);
+    assert.ok(initialReply.result.structuredContent.chunked.totalChunks >= 3);
+
+    const resolved = await resolveMcpApiToolResult(initialReply.result, async (query) => {
+      const [chunkReply] = await sendRpc(srv, out, {
+        jsonrpc: '2.0',
+        id: ++rpcId,
+        method: 'tools/call',
+        params: {
+          name: 'usage_monitor_api',
+          arguments: {
+            path: MCP_CHUNK_PATH,
+            method: 'GET',
+            query,
+          },
+        },
+      });
+      return chunkReply.result;
+    });
+
+    assert.deepEqual(resolved.data, trickyPayload);
+    for (const line of out) {
+      const bytes = Buffer.byteLength(line, 'utf8');
+      assert.ok(
+        bytes <= maxFrameBytes,
+        `UTF-8 chunk line exceeded maxFrameBytes (${bytes} > ${maxFrameBytes})`
+      );
+    }
+  });
+
+  it('aborts chunked reassembly cleanly when AbortSignal triggers mid-transfer', async () => {
+    const controller = new AbortController();
+    let chunkFetches = 0;
+    const fakeInitial = {
+      structuredContent: {
+        status: 200,
+        ok: true,
+        chunked: {
+          transferId: 'tx-abort-1',
+          encoding: ENCODING_UTF8,
+          chunkIndex: 0,
+          totalChunks: 4,
+          chunk: '{"a":',
+        },
+      },
+    };
+
+    await assert.rejects(
+      () =>
+        resolveMcpApiToolResult(
+          fakeInitial,
+          async ({ chunkIndex }) => {
+            chunkFetches += 1;
+            controller.abort();
+            return {
+              structuredContent: {
+                status: 200,
+                ok: true,
+                chunked: {
+                  transferId: 'tx-abort-1',
+                  encoding: ENCODING_UTF8,
+                  chunkIndex,
+                  totalChunks: 4,
+                  chunk: '1}',
+                },
+              },
+            };
+          },
+          controller.signal
+        ),
+      (err) => err?.name === 'AbortError'
+    );
+    assert.equal(chunkFetches, 1);
+  });
+
+  it('keeps multi-megabyte multi-agent payloads strictly under the default 512 KiB stdio frame budget', async () => {
+    const out = [];
+    const hugePayload = {
+      activeConversation: {
+        cascadeId: 'conv-huge-200-agents',
+        agents: Array.from({ length: 120 }, (_, a) => ({
+          agentId: `sub-${a}`,
+          recentSteps: Array.from({ length: 40 }, (_, s) => ({
+            stepIndex: s,
+            createdAtMs: 1_795_800_000_000 + a * 1000 + s,
+            modelKey: 'MODEL_PLACEHOLDER_M532',
+            tokPerSec: 82.4,
+            turnPrompt: `Subagent ${a} prompt iteration ${s} with context detail `.repeat(3),
+            turnPromptClean: `Subagent ${a} prompt iteration ${s} with context detail `.repeat(3),
+          })),
+        })),
+      },
+    };
+    const rawBody = JSON.stringify(hugePayload);
+    assert.ok(Buffer.byteLength(rawBody, 'utf8') > 2 * 1024 * 1024);
+
+    const srv = createMcpServer({
+      write: (line) => out.push(line),
+      dispatchApi: async () => ({ status: 200, body: rawBody }),
+      readDashboardHtml: async () => '<html></html>',
+    });
+
+    let rpcId = 500;
+    const [initialReply] = await sendRpc(srv, out, {
+      jsonrpc: '2.0',
+      id: ++rpcId,
+      method: 'tools/call',
+      params: {
+        name: 'usage_monitor_api',
+        arguments: {
+          path: '/api/telemetry',
+          method: 'GET',
+          transport: { encoding: ENCODING_GZIP_BASE64 },
+        },
+      },
+    });
+
+    const resolved = await resolveMcpApiToolResult(initialReply.result, async (query) => {
+      const [chunkReply] = await sendRpc(srv, out, {
+        jsonrpc: '2.0',
+        id: ++rpcId,
+        method: 'tools/call',
+        params: {
+          name: 'usage_monitor_api',
+          arguments: {
+            path: MCP_CHUNK_PATH,
+            method: 'GET',
+            query,
+          },
+        },
+      });
+      return chunkReply.result;
+    });
+
+    assert.equal(resolved.status, 200);
+    assert.equal(resolved.data.activeConversation.agents.length, 120);
+    assert.equal(resolved.data.activeConversation.agents[119].recentSteps.length, 40);
+    for (const line of out) {
+      const bytes = Buffer.byteLength(line, 'utf8');
+      assert.ok(
+        bytes <= DEFAULT_MAX_FRAME_BYTES,
+        `Frame exceeded DEFAULT_MAX_FRAME_BYTES (${bytes} > ${DEFAULT_MAX_FRAME_BYTES})`
+      );
+    }
   });
 
   it('ships portable mcp_config.json and self-contained dashboard.html + health-card.html under 10 MiB', () => {
