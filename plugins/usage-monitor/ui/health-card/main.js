@@ -17,8 +17,13 @@ import {
   applyHostFonts,
   applyHostStyleVariables,
 } from '@modelcontextprotocol/ext-apps';
+import {
+  MCP_CHUNK_PATH,
+  getClientTransportCaps,
+  resolveMcpApiToolResult,
+} from '../../shared/mcp-transport.mjs';
 
-const APP_VERSION = '2.0.0';
+const APP_VERSION = '2.0.1';
 
 const COPY = Object.freeze({
   'en-US': {
@@ -323,17 +328,27 @@ function mountHealthCard() {
           path: '/api/session-health',
           method: 'GET',
           ...(currentConversationId ? { query: { conversationId: currentConversationId } } : {}),
+          transport: getClientTransportCaps(),
         },
       });
-      const structured = res?.structuredContent;
-      if (structured && structured.ok && structured.data && typeof structured.data === 'object') {
-        currentPayload = structured.data;
+      const resolved = await resolveMcpApiToolResult(res, (chunkQuery) =>
+        app.callServerTool({
+          name: 'usage_monitor_api',
+          arguments: {
+            path: MCP_CHUNK_PATH,
+            method: 'GET',
+            query: chunkQuery,
+          },
+        })
+      );
+      if (resolved.ok && resolved.data && typeof resolved.data === 'object') {
+        currentPayload = resolved.data;
         if (currentPayload.conversation?.cascadeId) {
           currentConversationId = String(currentPayload.conversation.cascadeId);
         }
-      } else if (structured?.data?.error) {
-        errorMsg = String(structured.data.error);
-      } else if (res?.isError) {
+      } else if (resolved.data?.error) {
+        errorMsg = String(resolved.data.error);
+      } else if (!resolved.ok || res?.isError) {
         errorMsg = 'Request failed';
       }
     } catch (err) {

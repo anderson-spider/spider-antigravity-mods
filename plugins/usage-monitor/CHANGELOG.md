@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.0.1 - 2026-11-29
+
+### Fixed
+
+- **Bounded Stdio MCP Transport (`mcp/server.mjs`, `shared/mcp-transport.mjs`, `mcp/ui-bridge-entry.mjs`):** Prevent oversized `/api/telemetry` responses (such as sessions with hundreds of subagents and 10k+ steps generating >10 MiB JSON) from exceeding Antigravity's stdio JSON-RPC maximum line length and crashing the `usage-monitor` MCP server connection.
+- Keep normal payloads inline (`<= 512 KiB` per frame) with zero overhead, transparently compress oversized payloads with `gzip+base64` (built-in `node:zlib` + Web `DecompressionStream`), and automatically split any remaining multi-frame payloads over internal `GET /api/_mcp/chunk` transfers with bounded LRU/TTL cleanup, UTF-8 surrogate-pair-safe fallback chunking, and `AbortSignal` support.
+
 ## 2.0.0 - 2026-11-25
 
 ### Breaking Changes

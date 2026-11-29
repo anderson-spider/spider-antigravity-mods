@@ -11,16 +11,29 @@
  *   - `usage_monitor_api` (`visibility: ['app']`) delegating to the shared backend API dispatcher
  */
 
+import { randomUUID } from 'node:crypto';
+import { gzipSync } from 'node:zlib';
 import {
   BRIDGE_API_PATHS,
   BRIDGE_API_ROUTE_DEFS,
 } from '../shared/api-protocol.mjs';
+import {
+  DEFAULT_MAX_FRAME_BYTES,
+  ENCODING_GZIP_BASE64,
+  ENCODING_UTF8,
+  MAX_TRANSFER_CHUNKS,
+  MCP_CHUNK_PATH,
+  MIN_MAX_FRAME_BYTES,
+} from '../shared/mcp-transport.mjs';
 
 export const PROTOCOL = '2025-06-18';
-export const SERVER_VERSION = '2.0.0';
+export const SERVER_VERSION = '2.0.1';
 export const DASHBOARD_URI = 'ui://usage-monitor/dashboard.html';
 export const HEALTH_CARD_URI = 'ui://usage-monitor/health-card.html';
 export const DASHBOARD_MIME = 'text/html;profile=mcp-app';
+
+const TRANSFER_TTL_MS = 60_000;
+const MAX_ACTIVE_TRANSFERS = 16;
 
 const VALID_TABS = new Set(['overview', 'consumption', 'steps', 'settings']);
 
@@ -87,7 +100,7 @@ export const TOOL_SPECS = Object.freeze([
       properties: {
         path: {
           type: 'string',
-          enum: [...BRIDGE_API_PATHS],
+          enum: [...BRIDGE_API_PATHS, MCP_CHUNK_PATH],
           description: 'Panel API route path.',
         },
         method: {
@@ -102,6 +115,20 @@ export const TOOL_SPECS = Object.freeze([
         body: {
           type: 'object',
           description: 'Optional JSON body for POST routes.',
+        },
+        transport: {
+          type: 'object',
+          description:
+            'Optional client transport capabilities for bounded stdio JSON-RPC frames.',
+          properties: {
+            encoding: {
+              type: 'string',
+              enum: [ENCODING_GZIP_BASE64, ENCODING_UTF8],
+            },
+            maxFrameBytes: {
+              type: 'integer',
+            },
+          },
         },
       },
       required: ['path', 'method'],
@@ -321,6 +348,71 @@ function isPlainObject(value) {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 }
 
+function normalizeMaxFrameBytes(raw, fallback = DEFAULT_MAX_FRAME_BYTES) {
+  const num = Number(raw);
+  if (!Number.isFinite(num) || num < MIN_MAX_FRAME_BYTES) return fallback;
+  return Math.floor(num);
+}
+
+function splitPayloadIntoFrameChunks(payloadText, makeEnvelope, frameLimitBytes, isAsciiSafe) {
+  const emptyBytes = Buffer.byteLength(JSON.stringify(makeEnvelope('')), 'utf8');
+  const chunkJsonByteBudget = frameLimitBytes - emptyBytes - 16;
+  if (chunkJsonByteBudget < 256) {
+    throw new Error(`Configured MCP maxFrameBytes (${frameLimitBytes}) is too small for chunk envelope`);
+  }
+
+  if (payloadText.length === 0) {
+    return [''];
+  }
+
+  const chunks = [];
+  if (isAsciiSafe) {
+    for (let i = 0; i < payloadText.length; i += chunkJsonByteBudget) {
+      chunks.push(payloadText.slice(i, i + chunkJsonByteBudget));
+    }
+    return chunks;
+  }
+
+  let offset = 0;
+  while (offset < payloadText.length) {
+    let end = Math.min(payloadText.length, offset + chunkJsonByteBudget);
+    if (end < payloadText.length && end > offset + 1) {
+      const code = payloadText.charCodeAt(end - 1);
+      if (code >= 0xd800 && code <= 0xdbff) {
+        end -= 1;
+      }
+    }
+
+    while (end > offset) {
+      const candidate = payloadText.slice(offset, end);
+      const jsonBytes = Buffer.byteLength(JSON.stringify(candidate), 'utf8') - 2;
+      if (jsonBytes <= chunkJsonByteBudget) {
+        chunks.push(candidate);
+        offset = end;
+        break;
+      }
+      const len = end - offset;
+      const ratio = chunkJsonByteBudget / jsonBytes;
+      let nextLen = Math.max(1, Math.floor(len * ratio * 0.95));
+      if (nextLen >= len) nextLen = len - 1;
+      end = offset + nextLen;
+      if (end < payloadText.length && end > offset + 1) {
+        const code = payloadText.charCodeAt(end - 1);
+        if (code >= 0xd800 && code <= 0xdbff) {
+          end -= 1;
+        }
+      }
+      if (end === offset + 1 && end < payloadText.length) {
+        const code = payloadText.charCodeAt(offset);
+        if (code >= 0xd800 && code <= 0xdbff) {
+          end = offset + 2;
+        }
+      }
+    }
+  }
+  return chunks;
+}
+
 /**
  * Creates a pure JSON-RPC 2.0 MCP server instance.
  *
@@ -330,12 +422,176 @@ function isPlainObject(value) {
  *   readDashboardHtml: () => Promise<string>,
  *   readHealthCardHtml?: () => Promise<string>,
  *   log?: (msg: string) => void,
+ *   maxFrameBytes?: number,
+ *   transferTtlMs?: number,
  * }} deps
  */
 export function createMcpServer(deps) {
+  const serverMaxFrameBytes = normalizeMaxFrameBytes(deps.maxFrameBytes, DEFAULT_MAX_FRAME_BYTES);
+  const transferTtlMs =
+    Number.isFinite(Number(deps.transferTtlMs)) && Number(deps.transferTtlMs) > 0
+      ? Number(deps.transferTtlMs)
+      : TRANSFER_TTL_MS;
+  const pendingTransfers = new Map();
+
   const send = (message) => deps.write(JSON.stringify({ jsonrpc: '2.0', ...message }));
   const answer = (id, result) => send({ id, result });
   const fail = (id, code, message) => send({ id, error: { code, message } });
+
+  function pruneExpiredTransfers(now = Date.now()) {
+    for (const [key, entry] of pendingTransfers.entries()) {
+      if (entry.expiresAt <= now) {
+        pendingTransfers.delete(key);
+      }
+    }
+  }
+
+  function storePendingTransfer(transferId, entry) {
+    pruneExpiredTransfers();
+    while (pendingTransfers.size >= MAX_ACTIVE_TRANSFERS) {
+      pendingTransfers.delete(pendingTransfers.keys().next().value);
+    }
+    pendingTransfers.set(transferId, entry);
+  }
+
+  function writeBoundedApiResponse(id, status, rawBody, transport) {
+    const ok = status >= 200 && status < 300;
+    const requestedLimit =
+      isPlainObject(transport) && Number.isInteger(transport.maxFrameBytes)
+        ? transport.maxFrameBytes
+        : null;
+    const frameLimitBytes =
+      requestedLimit !== null && requestedLimit >= MIN_MAX_FRAME_BYTES
+        ? Math.min(serverMaxFrameBytes, requestedLimit)
+        : serverMaxFrameBytes;
+
+    // Fast path: keep normal payloads inline as plain structuredContent.data with zero overhead.
+    if (Buffer.byteLength(rawBody, 'utf8') <= frameLimitBytes - 256) {
+      const inlineFrame = JSON.stringify({
+        jsonrpc: '2.0',
+        id,
+        result: {
+          content: [{ type: 'text', text: '' }],
+          structuredContent: {
+            status,
+            ok,
+            data: safeParseJson(rawBody),
+          },
+        },
+      });
+      if (Buffer.byteLength(inlineFrame, 'utf8') <= frameLimitBytes) {
+        deps.write(inlineFrame);
+        return;
+      }
+    }
+
+    const wantsGzip = isPlainObject(transport) && transport.encoding === ENCODING_GZIP_BASE64;
+    let payloadText = rawBody;
+    let encoding = ENCODING_UTF8;
+    let isAsciiSafe = false;
+
+    if (wantsGzip) {
+      payloadText = gzipSync(Buffer.from(rawBody, 'utf8'), { level: 6 }).toString('base64');
+      encoding = ENCODING_GZIP_BASE64;
+      isAsciiSafe = true;
+
+      const encodedFrame = JSON.stringify({
+        jsonrpc: '2.0',
+        id,
+        result: {
+          content: [{ type: 'text', text: '' }],
+          structuredContent: {
+            status,
+            ok,
+            encoded: {
+              encoding,
+              data: payloadText,
+            },
+          },
+        },
+      });
+      if (Buffer.byteLength(encodedFrame, 'utf8') <= frameLimitBytes) {
+        deps.write(encodedFrame);
+        return;
+      }
+    }
+
+    const transferId = randomUUID();
+    const makeEnvelope = (chunkStr) => ({
+      jsonrpc: '2.0',
+      id,
+      result: {
+        content: [{ type: 'text', text: '' }],
+        structuredContent: {
+          status,
+          ok,
+          chunked: {
+            transferId,
+            encoding,
+            chunkIndex: 9999,
+            totalChunks: 9999,
+            chunk: chunkStr,
+          },
+        },
+      },
+    });
+
+    const chunks = splitPayloadIntoFrameChunks(
+      payloadText,
+      makeEnvelope,
+      frameLimitBytes,
+      isAsciiSafe
+    );
+
+    if (chunks.length > MAX_TRANSFER_CHUNKS) {
+      return answer(id, {
+        content: [
+          {
+            type: 'text',
+            text: `Response payload exceeds maximum chunked transfer limit (${chunks.length} chunks).`,
+          },
+        ],
+        structuredContent: {
+          status: 413,
+          ok: false,
+          data: {
+            error: `Response payload exceeds maximum chunked transfer limit (${chunks.length} chunks).`,
+          },
+        },
+        isError: true,
+      });
+    }
+
+    if (chunks.length > 1) {
+      const remaining = new Set();
+      for (let i = 1; i < chunks.length; i += 1) {
+        remaining.add(i);
+      }
+      storePendingTransfer(transferId, {
+        status,
+        ok,
+        encoding,
+        chunks,
+        remaining,
+        expiresAt: Date.now() + transferTtlMs,
+      });
+    }
+
+    return answer(id, {
+      content: [{ type: 'text', text: '' }],
+      structuredContent: {
+        status,
+        ok,
+        chunked: {
+          transferId,
+          encoding,
+          chunkIndex: 0,
+          totalChunks: chunks.length,
+          chunk: chunks[0],
+        },
+      },
+    });
+  }
 
   async function handleToolCall(id, params) {
     const name = params.name;
@@ -401,6 +657,48 @@ export function createMcpServer(deps) {
       if (name === 'usage_monitor_api') {
         const pathname = String(args.path || '');
         const method = String(args.method || 'GET').toUpperCase();
+        if (pathname === MCP_CHUNK_PATH && method === 'GET') {
+          pruneExpiredTransfers();
+          const transferId = isPlainObject(args.query) ? String(args.query.transferId || '') : '';
+          const chunkIndex = isPlainObject(args.query) ? Number(args.query.chunkIndex) : -1;
+          const transfer = transferId ? pendingTransfers.get(transferId) : null;
+          if (
+            !transfer ||
+            !Number.isInteger(chunkIndex) ||
+            chunkIndex < 0 ||
+            chunkIndex >= transfer.chunks.length
+          ) {
+            return answer(id, {
+              content: [{ type: 'text', text: 'Transfer chunk not found or expired' }],
+              structuredContent: {
+                status: 410,
+                ok: false,
+                data: { error: 'Transfer chunk not found or expired' },
+              },
+              isError: true,
+            });
+          }
+          const chunk = transfer.chunks[chunkIndex];
+          const totalChunks = transfer.chunks.length;
+          transfer.remaining.delete(chunkIndex);
+          if (transfer.remaining.size === 0) {
+            pendingTransfers.delete(transferId);
+          }
+          return answer(id, {
+            content: [{ type: 'text', text: '' }],
+            structuredContent: {
+              status: transfer.status,
+              ok: transfer.ok,
+              chunked: {
+                transferId,
+                encoding: transfer.encoding,
+                chunkIndex,
+                totalChunks,
+                chunk,
+              },
+            },
+          });
+        }
         if (!ALLOWED_ROUTES.has(`${method}:${pathname}`)) {
           return answer(id, {
             content: [{ type: 'text', text: `Unsupported route: ${method} ${pathname}` }],
@@ -422,15 +720,9 @@ export function createMcpServer(deps) {
               : undefined;
         const out = await deps.dispatchApi(pathname, method, payloadArg);
         const status = Number(out?.status || 200);
-        const data = safeParseJson(out?.body);
-        return answer(id, {
-          content: [{ type: 'text', text: '' }],
-          structuredContent: {
-            status,
-            ok: status >= 200 && status < 300,
-            data,
-          },
-        });
+        const rawBody =
+          typeof out?.body === 'string' ? out.body : JSON.stringify(out?.body ?? {});
+        return writeBoundedApiResponse(id, status, rawBody, args.transport);
       }
     } catch (err) {
       deps.log?.(`usage-monitor: ${name} failed: ${err?.stack || err?.message || String(err)}`);
