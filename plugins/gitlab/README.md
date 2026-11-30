@@ -2,6 +2,17 @@
 
 Work on GitLab merge requests, comments, draft notes, pipelines, jobs, and labels across both `gitlab.com` and self-hosted GitLab instances. The MCP server reads the repository's git remote so each GitLab host automatically receives only its own token.
 
+## Preview
+
+![GitLab MR Dashboard showing the multi-project merge request list and Summary tab](./assets/screenshots/mr-dashboard-summary.png)
+*Master-detail MR Dashboard (`Summary` tab): multi-project MR queue with CI and review status on the left, merge readiness, `2/2` approvals, worktree checkout badge, Markdown description, and pipeline jobs on the right.*
+
+![GitLab MR Dashboard Code tab with path-compressed file tree, unified diff, inline thread, and draft note](./assets/screenshots/mr-code-diff.png)
+*Code review (`Code` tab): path-compressed changed-files tree with `Viewed` progress tracking, syntax-highlighted unified diff, inline discussion thread, and private draft note.*
+
+![GitLab MR Dashboard Discussions tab with draft review banner, unresolved thread, and resolved thread](./assets/screenshots/mr-discussions.png)
+*Threaded review (`Discussions` tab): private draft notes queued for batch publishing alongside unresolved and resolved `file:line` threads.*
+
 ## Features
 
 - **Zero runtime dependencies:** native Node.js TypeScript MCP server (`server/main.ts`, Node 22.18+) serving a prebuilt self-contained MCP App HTML bundle (`ui/dist/app.html`).
