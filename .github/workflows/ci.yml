@@ -21,3 +21,11 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm check
+      - name: Package plugins (smoke check)
+        run: |
+          mkdir -p /tmp/ci-packages
+          for plugin in batch-tools claude-agent gitlab usage-monitor; do
+            node scripts/package-plugin.mjs "$plugin" --out-dir /tmp/ci-packages --json
+          done
+          (cd /tmp/ci-packages && sha256sum -c *.sha256)
+          rm -rf /tmp/ci-packages
