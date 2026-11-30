@@ -2,6 +2,32 @@
 
 Offline MCP App and CLI `statusLine` telemetry monitor for Google Antigravity Desktop and `agy`.
 
+## Preview
+
+### Live Overview
+
+![Usage & Speed Monitor Live Overview dashboard showing KPI metrics, Session Health diagnostics, 10-category Context Window breakdown, and Multi-Pool Quotas with expected-pace markers](./assets/screenshots/dashboard-overview.png)
+
+*Real-time telemetry KPIs (`tok/s`, `TTFT`, USD, cache hit %), **Session Health** diagnostics, 10-category **Context Window** breakdown, and **Available Quotas** with expected-pace markers and burn-rate delta badges.*
+
+### Usage & Trend Breakdown (`7d`)
+
+![Usage & Speed Monitor Usage tab showing 7-day token and cost totals, trend area chart, and per-model breakdown](./assets/screenshots/dashboard-consumption.png)
+
+*7-day aggregated token/cost overview, smooth cubic spline trend chart with peak marker, and per-model consumption breakdown.*
+
+### Step Records (`Steps`)
+
+![Usage & Speed Monitor Steps tab showing per-step records with agent badges, speed, TTFT, context breakdown, cache diagnostics, and cost](./assets/screenshots/dashboard-steps.png)
+
+*Chronological per-step telemetry with turn rail, `Main` and subagent (`S1`/`S2`) filters, throughput/TTFT metrics, context tokens, cache-miss badges (`Slow`, `Model`, `Plan`, `Compact`), and per-step cost.*
+
+### Inline Session Health Card
+
+![Inline chat Session Health diagnostic card in Attention state with KPIs, Prompt Cache Attribution, LLM vs Tools active time, Context Hygiene, findings, and action buttons](./assets/screenshots/session-health-card.png)
+
+*In-chat **Session Health** MCP App card showing prompt cache attribution, LLM vs. tool active time split, context hygiene pills, findings, and **Refresh** / **Attach diagnosis to context** actions.*
+
 ## Overview
 
 Usage & Speed Monitor tracks token throughput, latency, context allocation, quota consumption, and **Session Health** diagnostics locally on your machine without external network calls or host binary patches.

@@ -2,6 +2,16 @@
 
 Interactive [Claude Code](https://docs.anthropic.com/en/docs/claude-code/overview) client and Antigravity bridge powered by [`@agentclientprotocol/claude-agent-acp`](https://github.com/agentclientprotocol/claude-agent-acp) over the Agent Client Protocol (ACP).
 
+## Preview
+
+![Claude Agent live session monitor showing sidebar sessions, plan progress, grouped tool calls, inline diff, and session control bar](./assets/screenshots/session-monitor.png)
+
+*Live session monitor with scoped sidebar sessions, collapsed thought and plan disclosures, grouped tool activity, an inline unified diff, and the bottom session control bar.*
+
+![Claude Agent interactive permission approval card with YAML diff preview and sidebar pending badge](./assets/screenshots/permission-approval.png)
+
+*Interactive `session/request_permission` approval card with an inline diff preview, `Allow once` / `Allow always` / `Reject` actions, and a pending-approval badge in the sidebar.*
+
 ## Features
 
 - **Live Session Monitor (`aux_pane` & `global`)**: Agent-driven console for observing Antigravity-dispatched Claude Code runs with streaming Markdown responses, auto-collapsing thought disclosures, collapsible prompt/plan disclosures, grouped tool call timelines, inline unified diffs, on-demand **Load earlier messages** for long histories, and a Touched Files popover that opens files directly in Antigravity (`com.google.antigravity/toggle-aux-pane`).
