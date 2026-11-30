@@ -23,7 +23,7 @@ import {
 } from '../shared/mcp-transport.mjs';
 
 const MAX_IN_FLIGHT = 4;
-const MCP_APP_VERSION = '2.0.1';
+const MCP_APP_VERSION = typeof __PLUGIN_VERSION__ === 'string' ? __PLUGIN_VERSION__ : '0.0.0-dev';
 const VALID_TABS = new Set(['overview', 'consumption', 'steps', 'settings']);
 
 if (typeof document !== 'undefined' && document.documentElement) {

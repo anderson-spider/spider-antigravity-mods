@@ -12,6 +12,7 @@
  */
 
 import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import {
   BRIDGE_API_PATHS,
@@ -26,8 +27,20 @@ import {
   MIN_MAX_FRAME_BYTES,
 } from '../shared/mcp-transport.mjs';
 
+function readPluginVersion() {
+  try {
+    const manifest = JSON.parse(
+      readFileSync(new URL('../plugin.json', import.meta.url), 'utf8')
+    );
+    const version = typeof manifest?.version === 'string' ? manifest.version.trim() : '';
+    return version || '0.0.0';
+  } catch {
+    return '0.0.0';
+  }
+}
+
 export const PROTOCOL = '2025-06-18';
-export const SERVER_VERSION = '2.0.1';
+export const SERVER_VERSION = readPluginVersion();
 export const DASHBOARD_URI = 'ui://usage-monitor/dashboard.html';
 export const HEALTH_CARD_URI = 'ui://usage-monitor/health-card.html';
 export const DASHBOARD_MIME = 'text/html;profile=mcp-app';
@@ -831,4 +844,17 @@ export function createMcpServer(deps) {
       }
     },
   };
+}
+
+/**
+ * Wraps an eager startup HTML read promise with a fallback disk read so an active
+ * MCP process keeps serving the UI bundle matching its backend version even if
+ * `${PLUGIN_ROOT}` files are replaced during an in-place plugin update.
+ *
+ * @param {Promise<string | undefined>} startupHtmlPromise
+ * @param {() => Promise<string>} fallbackReadHtml
+ * @returns {() => Promise<string>}
+ */
+export function createCachedHtmlReader(startupHtmlPromise, fallbackReadHtml) {
+  return async () => (await startupHtmlPromise) ?? fallbackReadHtml();
 }
