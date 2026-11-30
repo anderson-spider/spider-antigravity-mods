@@ -1,8 +1,17 @@
 import { useEffect, useRef, useState } from 'react'
 import { toggleMarkdownCheckbox } from '../lib/markdown.ts'
+import { isPipelineActive, reconcileSummaryPipelineState, shouldAutoLoadExpandedJob } from '../lib/sync.ts'
 import type { MrDetail, PipelineJob } from '../types.ts'
 import { Avatar, CheckIcon, CopyIcon, ExternalLinkIcon, LabelBadge, PipelineGlyph } from './Icons.tsx'
 import { MarkdownView } from './MarkdownView.tsx'
+
+function buildJobStatusMap(pipeline: MrDetail['pipeline']): Map<number, string> {
+  const map = new Map<number, string>()
+  for (const job of pipeline?.jobs ?? []) {
+    map.set(job.id, job.status.toLowerCase())
+  }
+  return map
+}
 
 export function SummaryTab({
   detail,
@@ -20,40 +29,78 @@ export function SummaryTab({
   onLoadJobLog: (jobId: number, mode: 'errors' | 'tail' | 'full') => Promise<string | undefined>
 }) {
   const [expandedJobId, setExpandedJobId] = useState<number | null>(() => {
-    const failed = detail.pipeline?.jobs.find((j) => j.status === 'failed')
+    const failed = detail.pipeline?.jobs.find((j) => j.status.toLowerCase() === 'failed')
     return failed ? failed.id : null
   })
   const [logMode, setLogMode] = useState<'errors' | 'tail' | 'full'>('errors')
   const [logs, setLogs] = useState<Record<string, string>>({})
   const [loadingLogKey, setLoadingLogKey] = useState<string | null>(null)
   const autoLoadedRef = useRef<number | null>(null)
+  const prevPipelineIdRef = useRef<number | null>(detail.pipeline?.id ?? null)
+  const prevJobStatusesRef = useRef<Map<number, string>>(buildJobStatusMap(detail.pipeline))
+  const logReqSeqRef = useRef(0)
 
   const ready = detail.blockers.length === 0 && detail.state === 'opened'
 
-  const fetchLog = async (jobId: number, mode: 'errors' | 'tail' | 'full') => {
+  const fetchLog = async (jobId: number, mode: 'errors' | 'tail' | 'full', force = false) => {
     const key = `${jobId}:${mode}`
+    autoLoadedRef.current = jobId
     setExpandedJobId(jobId)
     setLogMode(mode)
-    if (logs[key] !== undefined) return
+    if (!force && logs[key] !== undefined) return
+    const reqId = ++logReqSeqRef.current
     setLoadingLogKey(key)
-    const text = await onLoadJobLog(jobId, mode)
-    setLoadingLogKey(null)
-    if (text !== undefined) setLogs((prev) => ({ ...prev, [key]: text }))
+    try {
+      const text = await onLoadJobLog(jobId, mode)
+      if (logReqSeqRef.current !== reqId) return
+      if (text !== undefined) setLogs((prev) => ({ ...prev, [key]: text }))
+    } finally {
+      if (logReqSeqRef.current === reqId) {
+        setLoadingLogKey((cur) => (cur === key ? null : cur))
+      }
+    }
   }
 
   useEffect(() => {
-    if (expandedJobId === null || autoLoadedRef.current === expandedJobId) return
+    if (!shouldAutoLoadExpandedJob(expandedJobId, autoLoadedRef.current) || expandedJobId === null) return
     autoLoadedRef.current = expandedJobId
     void fetchLog(expandedJobId, 'errors')
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [expandedJobId])
+
+  useEffect(() => {
+    const result = reconcileSummaryPipelineState({
+      prevPipelineId: prevPipelineIdRef.current,
+      prevJobStatuses: prevJobStatusesRef.current,
+      prevExpandedJobId: expandedJobId,
+      nextPipeline: detail.pipeline,
+    })
+    prevPipelineIdRef.current = result.nextPipelineId
+    prevJobStatusesRef.current = result.nextJobStatuses
+
+    if (result.nextExpandedJobId !== expandedJobId) {
+      setExpandedJobId(result.nextExpandedJobId)
+      if (result.nextExpandedJobId !== null && result.shouldAutoLoadErrors) {
+        autoLoadedRef.current = result.nextExpandedJobId
+        void fetchLog(result.nextExpandedJobId, 'errors', true)
+      } else {
+        autoLoadedRef.current = null
+      }
+      return
+    }
+
+    if (result.shouldRefreshExpandedLog && expandedJobId !== null) {
+      void fetchLog(expandedJobId, logMode, true)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [detail])
 
   const toggleJob = (job: PipelineJob) => {
     if (expandedJobId === job.id) {
       setExpandedJobId(null)
       return
     }
-    void fetchLog(job.id, logMode)
+    void fetchLog(job.id, logMode, isPipelineActive(job.status))
   }
 
   return (
@@ -342,7 +389,7 @@ export function SummaryTab({
                             </div>
                           </div>
                         </div>
-                        <pre className="log-pre scroller">{isLoading ? 'Loading job log…' : logText ?? 'Select a mode above to load the log.'}</pre>
+                        <pre className="log-pre scroller">{isLoading && logText === undefined ? 'Loading job log…' : logText ?? 'Select a mode above to load the log.'}</pre>
                       </div>
                     ) : null}
                   </div>

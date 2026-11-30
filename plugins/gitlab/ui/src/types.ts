@@ -182,6 +182,7 @@ export type MrDetail = {
   activeWorktree?: WorktreeInfo | null
   createdAt: string
   updatedAt: string
+  fetchedAt?: string
   pipeline: {
     id: number
     status: string
@@ -207,6 +208,38 @@ export type DiffFile = {
   collapsed: boolean
   additions: number
   deletions: number
+}
+
+export type OpenTab = {
+  id: string
+  host: string
+  project: string
+  iid: number
+  title?: string
+  state?: string
+  pipelineStatus?: string
+}
+
+export type MrListResponse = {
+  mergeRequests: MrListItem[]
+  enriched: boolean
+  errors: { host: string; message: string }[]
+  usedFallbackMine?: boolean
+  fetchedAt?: string
+}
+
+export type MrDetailResponse = {
+  detail: MrDetail
+  fetchedAt?: string
+}
+
+export type MrDiffResponse = {
+  host: string
+  project: string
+  iid: number
+  files: DiffFile[]
+  next?: number
+  fetchedAt?: string
 }
 
 export type ToastMessage = {

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { filterAndSortMrs, formatRelativeTime, groupMrs, parseSearchQuery } from '../lib/query.ts'
+import type { SyncMode } from '../lib/sync.ts'
 import type { ActiveRepo, InvolvementFilter, MrListItem, MrStateFilter, SavedView, SortOrder, WorkspaceInfo } from '../types.ts'
 import {
   Avatar,
@@ -37,6 +38,7 @@ export function MrListColumn({
   activeViewId,
   autoRefresh,
   countdown,
+  syncMode,
   widthStyle,
   onToggleWorkspaceScope,
   onChangeQ,
@@ -72,6 +74,7 @@ export function MrListColumn({
   activeViewId: string | null
   autoRefresh: boolean
   countdown: number
+  syncMode: SyncMode
   widthStyle?: string
   onToggleWorkspaceScope: () => void
   onChangeQ: (q: string) => void
@@ -230,7 +233,15 @@ export function MrListColumn({
             type="button"
             className="btn btn-xs"
             onClick={onToggleAutoRefresh}
-            title={autoRefresh ? 'Auto-refresh every 60s (click to pause)' : 'Auto-refresh paused (click to resume)'}
+            title={
+              !autoRefresh
+                ? 'Live sync paused — refreshes only on manual click (click to resume)'
+                : syncMode === 'backoff'
+                  ? `Sync retry backoff (${countdown}s) — click to pause`
+                  : syncMode === 'live'
+                    ? 'Live sync active — fast polling for active CI, catches up on focus (click to pause)'
+                    : 'Auto-sync active — refreshes every 30s (60s unfocused) and on focus (click to pause)'
+            }
             style={{ color: 'var(--fg-secondary)' }}
           >
             <span
@@ -238,11 +249,25 @@ export function MrListColumn({
                 width: 6,
                 height: 6,
                 borderRadius: 999,
-                background: autoRefresh ? 'var(--fg-success)' : 'var(--fg-tertiary)',
+                background: !autoRefresh
+                  ? 'var(--fg-tertiary)'
+                  : syncMode === 'backoff'
+                    ? 'var(--fg-warning)'
+                    : syncMode === 'live'
+                      ? 'var(--fg-info)'
+                      : 'var(--fg-success)',
                 opacity: autoRefresh ? 1 : 0.45,
               }}
             />
-            <span className="mono">{autoRefresh ? `${countdown}s` : 'Paused'}</span>
+            <span className="mono">
+              {!autoRefresh
+                ? 'Paused'
+                : syncMode === 'backoff'
+                  ? `Retry ${countdown}s`
+                  : syncMode === 'live'
+                    ? `Live · ${countdown}s`
+                    : `${countdown}s`}
+            </span>
           </button>
           <button type="button" className="btn btn-icon" onClick={onRefresh} disabled={loading} title="Refresh merge requests" aria-label="Refresh merge requests">
             <RefreshIcon spinning={loading} />

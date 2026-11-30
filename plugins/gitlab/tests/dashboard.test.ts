@@ -196,6 +196,9 @@ test('gitlab_ui_detail aggregates MR data and flags release* protected target; g
       if (url.includes('/labels')) return okJson([{ name: 'bug', color: '#cf222e' }])
       if (url.includes('/pipelines/77/jobs')) return okJson([{ id: 301, name: 'test', stage: 'test', status: 'success', duration: 30, web_url: 'https://gitlab.example.com/g/p/-/jobs/301' }])
       if (url.includes('/pipelines/77/bridges')) return okJson([])
+      if (url.includes('/merge_requests/15/diffs')) {
+        return okJson([{ old_path: 'src/calc.ts', new_path: 'src/calc.ts', diff: '@@ -1,1 +1,1 @@\n-a\n+b\n', new_file: false, deleted_file: false, renamed_file: false }])
+      }
       if (url.endsWith('/merge_requests/15/merge') && init.method === 'PUT') {
         merged = true
         return okJson({ iid: 15, title: 'Release hotfix', state: 'merged', source_branch: 'hotfix/round', target_branch: 'release/2.14', web_url: 'https://gitlab.example.com/g/p/-/merge_requests/15' })
@@ -206,10 +209,21 @@ test('gitlab_ui_detail aggregates MR data and flags release* protected target; g
 
   const detail = await runDashboardTool('gitlab_ui_detail', deps, { host: 'gitlab.example.com', project: 'g/p', iid: 15 }, { tokens: 'gitlab.example.com=tok' }, store)
   expect(detail.isError).toBeUndefined()
-  const d = (detail.structuredContent as { detail: { isProtectedTarget: boolean; labels: { name: string; color?: string }[]; pipeline: { jobs: unknown[] } } }).detail
+  const detailSc = detail.structuredContent as {
+    fetchedAt: string
+    detail: { isProtectedTarget: boolean; fetchedAt: string; labels: { name: string; color?: string }[]; pipeline: { jobs: unknown[] } }
+  }
+  const d = detailSc.detail
+  expect(detailSc.fetchedAt).toBe('2026-11-25T12:00:00.000Z')
+  expect(d.fetchedAt).toBe('2026-11-25T12:00:00.000Z')
   expect(d.isProtectedTarget).toBe(true)
   expect(d.labels[0]).toEqual({ name: 'bug', color: '#cf222e' })
   expect(d.pipeline.jobs).toHaveLength(1)
+
+  const diff = await runDashboardTool('gitlab_ui_diff', deps, { host: 'gitlab.example.com', project: 'g/p', iid: 15 }, { tokens: 'gitlab.example.com=tok' }, store)
+  expect(diff.isError).toBeUndefined()
+  expect((diff.structuredContent as { fetchedAt: string; files: unknown[] }).fetchedAt).toBe('2026-11-25T12:00:00.000Z')
+  expect((diff.structuredContent as { files: unknown[] }).files).toHaveLength(1)
 
   // Refused without confirmOthers
   const deniedOthers = await runDashboardTool('gitlab_ui_action', deps, { host: 'gitlab.example.com', project: 'g/p', iid: 15, action: 'merge', sha }, { tokens: 'gitlab.example.com=tok' }, store)
