@@ -1152,6 +1152,7 @@ export async function runDashboardTool(
         } catch {}
 
         const view = statusView(rawMr, approvals, approvalState)
+        const fetchedAt = new Date(deps.clock.now()).toISOString()
         const detailed: Record<string, unknown> = {
           ...view,
           host,
@@ -1160,6 +1161,7 @@ export async function runDashboardTool(
           description: rawMr.description ?? '',
           createdAt: rawMr.created_at ?? '',
           updatedAt: rawMr.updated_at ?? '',
+          fetchedAt,
           authorName: rawMr.author?.name,
           isProtectedTarget,
           ...(localRepoPath ? { localRepoPath } : {}),
@@ -1181,7 +1183,7 @@ export async function runDashboardTool(
 
         return wrap({
           text: `Loaded detail for ${project}!${iid}.`,
-          structuredContent: { detail: detailed },
+          structuredContent: { detail: detailed, fetchedAt },
         })
       }
 
@@ -1229,7 +1231,14 @@ export async function runDashboardTool(
 
         return wrap({
           text: `Loaded ${files.length} diff file(s) for ${project}!${iid}.`,
-          structuredContent: { host, project, iid, files, ...(next !== undefined ? { next } : {}) },
+          structuredContent: {
+            host,
+            project,
+            iid,
+            files,
+            ...(next !== undefined ? { next } : {}),
+            fetchedAt: new Date(deps.clock.now()).toISOString(),
+          },
         })
       }
 

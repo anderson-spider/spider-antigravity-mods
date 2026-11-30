@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.6.0 - 2026-11-30
+
+- **Fix stale MR list, open MR details, pipelines, diffs, and job logs across focus loss and continuous use:**
+  - Replace the frozen 1-second `countdownRef` tick decrement in `App.tsx` with a wall-clock adaptive sync engine (`ui/src/lib/sync.ts`) that suspends polling when `document.hidden` is true, resumes immediately via Stale-While-Revalidate (SWR) on `visibilitychange`, `window.focus`, `pageshow`, `online`, MCP App `hostcontextchanged`, and repeated `ontoolresult` invocations (guarded by a 3s cooldown), without blanking already-rendered MR data.
+  - Adopt a **live-oriented adaptive sync** strategy (chosen over fixed 60s polling, which lags during active CI and fails on focus recovery, and manual-only refresh, which leaves approvals/CI/blockers stale): poll active open MR details every `10s` when focused (`25s` when visible/blurred) while a pipeline is active (`created`, `waiting_for_resource`, `preparing`, `waiting_for_callback`, `pending`, `running`, `scheduled`) or `mergeStatus` is `checking`/`unchecked`, revert automatically to idle cadence (`30s` focused / `60s` blurred list) and sync the list when pipelines reach a terminal state, and apply exponential backoff (`30s -> 60s -> 120s -> 300s`) on errors while suppressing background toast spam.
+  - Add bidirectional cross-cache reconciliation (`reconcileTabsFromList`, `reconcileListFromDetail`, `didMrChangeBetweenListAndDetail`), SWR refresh when switching to stale background tabs, head-SHA diff invalidation (`shouldInvalidateDiff`, including after `rebase`), and full cache purging in `closeTab` and "Close all tabs".
+  - Add a manual **Refresh** button and live/freshness status indicator to the MR detail header alongside an updated adaptive status pill in `MrListColumn.tsx`.
+  - Update `SummaryTab.tsx` (`reconcileSummaryPipelineState`) to re-fetch logs for expanded active or newly finished jobs (preserving visible log output during SWR refresh) and auto-expand newly failed jobs when a new pipeline runs or a job transitions to `failed`.
+  - Add `fetchedAt` timestamps to `gitlab_ui_detail` and `gitlab_ui_diff` server payloads (`server/dashboard.ts`, `ui/src/types.ts`) and add mocked unit test coverage (`tests/sync.test.ts` and `tests/dashboard.test.ts`).
+
 ## 0.5.2 - 2026-11-27
 
 - Fix collapsed/clipped diff cards in the **Code** tab caused by flex shrinking on `overflow: hidden` cards inside `.diff-scroll`: switch file cards to `flex-shrink: 0` with `overflow: clip`, add sticky file headers, defer off-screen file cards (`content-visibility: auto`), and pin inline review threads inside the visible horizontal viewport when long lines scroll.

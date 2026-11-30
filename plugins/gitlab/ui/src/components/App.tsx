@@ -2,6 +2,25 @@ import { useApp, useHostStyles } from '@modelcontextprotocol/ext-apps/react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ServerBridge } from '../bridge.ts'
 import { formatRelativeTime } from '../lib/query.ts'
+import {
+  clearDetailTabError,
+  computeNextIntervals,
+  computeRemainingMs,
+  isMrChecking,
+  isPipelineActive,
+  planBackgroundTick,
+  planFocusResume,
+  planPostDetailActions,
+  planPostListActions,
+  purgeTabCacheSnapshot,
+  recordDetailFetchResult,
+  resolveBootstrapRefreshTarget,
+  resolveDiffCompletion,
+  shouldInvalidateDiff,
+  shouldRefreshTabOnSwitch,
+  type SyncMode,
+  type TabSyncErrorState,
+} from '../lib/sync.ts'
 import type {
   ActiveRepo,
   BootstrapPayload,
@@ -11,8 +30,12 @@ import type {
   DiffMode,
   InvolvementFilter,
   MrDetail,
+  MrDetailResponse,
+  MrDiffResponse,
   MrListItem,
+  MrListResponse,
   MrStateFilter,
+  OpenTab,
   SavedView,
   SortOrder,
   ToastMessage,
@@ -31,22 +54,24 @@ import {
   MaximizeIcon,
   MoreHorizontalIcon,
   PipelineGlyph,
+  RefreshIcon,
   SparkleIcon,
 } from './Icons.tsx'
 import { MergeModal } from './MergeModal.tsx'
 import { MrListColumn } from './MrListColumn.tsx'
 import { SummaryTab } from './SummaryTab.tsx'
 
-type OpenTab = { id: string; host: string; project: string; iid: number; title?: string; state?: string; pipelineStatus?: string }
-
 const NARROW_BREAKPOINT = 760
 
 export function App() {
   const [bootstrap, setBootstrap] = useState<BootstrapPayload | null>(null)
   const [bootstrapError, setBootstrapError] = useState<string | null>(null)
+  const [bootstrapSeq, setBootstrapSeq] = useState(0)
+  const latestBootstrapRef = useRef<BootstrapPayload | null>(null)
+  latestBootstrapRef.current = bootstrap
 
   const { app, isConnected, error: connectError } = useApp({
-    appInfo: { name: 'gitlab-mr-dashboard', version: '0.5.2' },
+    appInfo: { name: 'gitlab-mr-dashboard', version: '0.6.0' },
     capabilities: {},
     onAppCreated: (instance) => {
       instance.ontoolresult = (result) => {
@@ -60,8 +85,10 @@ export function App() {
         }
         const sc = result.structuredContent as BootstrapPayload | undefined
         if (sc) {
+          latestBootstrapRef.current = sc
           setBootstrapError(sc.error ?? null)
           setBootstrap(sc)
+          setBootstrapSeq((n) => n + 1)
         }
       }
     },
@@ -148,7 +175,13 @@ export function App() {
   const [listLoading, setListLoading] = useState(false)
   const [listEnriched, setListEnriched] = useState(true)
   const [listErrors, setListErrors] = useState<{ host: string; message: string }[]>([])
-  const [countdown, setCountdown] = useState(60)
+  const [countdown, setCountdown] = useState(30)
+  const [syncMode, setSyncMode] = useState<SyncMode>('idle')
+  const [nowTick, setNowTick] = useState<number>(() => Date.now())
+  const [windowFocused, setWindowFocused] = useState<boolean>(() =>
+    typeof document !== 'undefined' && typeof document.hasFocus === 'function' ? document.hasFocus() : true,
+  )
+  const [pageHidden, setPageHidden] = useState<boolean>(() => (typeof document !== 'undefined' ? document.hidden : false))
 
   // Multi-MR Tabs & Detail state
   const [openTabs, setOpenTabs] = useState<OpenTab[]>([])
@@ -160,6 +193,8 @@ export function App() {
   const [detailsById, setDetailsById] = useState<Record<string, MrDetail>>({})
   const [diffsById, setDiffsById] = useState<Record<string, DiffFile[]>>({})
   const [detailLoading, setDetailLoading] = useState(false)
+  const [detailRefreshing, setDetailRefreshing] = useState(false)
+  const [detailSyncError, setDetailSyncError] = useState<string | null>(null)
   const [diffLoading, setDiffLoading] = useState(false)
   const [actionBusy, setActionBusy] = useState(false)
   const [handoffBusy, setHandoffBusy] = useState(false)
@@ -210,8 +245,12 @@ export function App() {
     if (!isConnected || !bridge || bootstrap || bootstrapError) return
     const timer = setTimeout(() => {
       void bridge.callTool<BootstrapPayload>('gitlab_mr_dashboard', {}).then((res) => {
-        if (res.ok && res.data) setBootstrap(res.data)
-        else if (!res.ok) setBootstrapError(res.text)
+        if (res.ok && res.data) {
+          setBootstrap(res.data)
+          setBootstrapSeq((n) => n + 1)
+        } else if (!res.ok) {
+          setBootstrapError(res.text)
+        }
       })
     }, 350)
     return () => clearTimeout(timer)
@@ -228,149 +267,495 @@ export function App() {
   )
 
   const listReqIdRef = useRef(0)
-  const countdownRef = useRef(60)
+  const listInFlightRef = useRef(false)
+  const lastListAttemptAtRef = useRef(0)
+  const detailAttemptAtByIdRef = useRef<Record<string, number>>({})
+  const lastFocusSyncAtRef = useRef(0)
+  const listErrorCountRef = useRef(0)
+  const detailSyncStateRef = useRef<TabSyncErrorState>({ errorCountsById: {}, syncErrorsById: {} })
   const detailsRef = useRef<Record<string, MrDetail>>({})
+  const detailFetchedAtRef = useRef<Record<string, number>>({})
   const diffsRef = useRef<Record<string, DiffFile[]>>({})
+  const diffShaRef = useRef<Record<string, string>>({})
   const detailInFlightRef = useRef<Map<string, number>>(new Map())
-  const diffInFlightRef = useRef<Map<string, number>>(new Map())
+  const diffInFlightRef = useRef<Map<string, { reqId: number; sha: string }>>(new Map())
   const detailReqSeqRef = useRef(0)
   const diffReqSeqRef = useRef(0)
 
-  const fetchList = useCallback(
-    async (silent = false) => {
-      if (!bridge || configuredHosts.length === 0) return
-      const reqId = ++listReqIdRef.current
-      if (!silent) setListLoading(true)
-      const args: Record<string, unknown> = { state: stateFilter }
-      if (workspace && workspaceScoped) {
-        args.host = workspace.host
-        args.project = workspace.project
-      } else if (hostOrProject === 'mine') {
-        args.scope = 'mine'
-      } else if (hostOrProject.startsWith('host:')) {
-        args.host = hostOrProject.slice(5)
-      } else if (hostOrProject.startsWith('proj:')) {
-        const spec = hostOrProject.slice(5)
-        const sep = spec.indexOf('|')
-        if (sep > 0) {
-          args.host = spec.slice(0, sep)
-          args.project = spec.slice(sep + 1)
+  const mrsRef = useRef<MrListItem[]>(mrs)
+  mrsRef.current = mrs
+  const openTabsRef = useRef<OpenTab[]>(openTabs)
+  openTabsRef.current = openTabs
+  const detailTabRef = useRef<DetailTab>(detailTab)
+  detailTabRef.current = detailTab
+  const autoRefreshRef = useRef<boolean>(autoRefresh)
+  autoRefreshRef.current = autoRefresh
+  const actionBusyRef = useRef<boolean>(actionBusy)
+  actionBusyRef.current = actionBusy
+  const windowFocusedRef = useRef<boolean>(windowFocused)
+  windowFocusedRef.current = windowFocused
+  const pageHiddenRef = useRef<boolean>(pageHidden)
+  pageHiddenRef.current = pageHidden
+
+  const activeTab = useMemo(() => openTabs.find((t) => t.id === activeTabId) ?? null, [openTabs, activeTabId])
+  const activeTabRef = useRef<OpenTab | null>(activeTab)
+  activeTabRef.current = activeTab
+
+  const fetchListRef = useRef<((silent?: boolean, opts?: { resetBackoff?: boolean; coalesce?: boolean }) => Promise<void>) | null>(null)
+  const loadDetailRef = useRef<
+    ((tab: { id: string; host: string; project: string; iid: number }, force?: boolean, opts?: { silent?: boolean; resetBackoff?: boolean }) => Promise<void>) | null
+  >(null)
+  const loadDiffRef = useRef<
+    ((tab: { id: string; host: string; project: string; iid: number }, force?: boolean, opts?: { silent?: boolean }) => Promise<void>) | null
+  >(null)
+
+  const purgeTabCaches = useCallback((ids: readonly string[]) => {
+    if (ids.length === 0) return
+    const nextSnapshot = purgeTabCacheSnapshot(
+      {
+        detailsById: detailsRef.current,
+        diffsById: diffsRef.current,
+        detailFetchedAt: detailFetchedAtRef.current,
+        diffSha: diffShaRef.current,
+        detailAttemptAtById: detailAttemptAtByIdRef.current,
+        errorState: detailSyncStateRef.current,
+      },
+      ids,
+    )
+    detailsRef.current = nextSnapshot.detailsById
+    diffsRef.current = nextSnapshot.diffsById
+    detailFetchedAtRef.current = nextSnapshot.detailFetchedAt
+    diffShaRef.current = nextSnapshot.diffSha
+    detailAttemptAtByIdRef.current = nextSnapshot.detailAttemptAtById
+    detailSyncStateRef.current = nextSnapshot.errorState
+    for (const id of ids) {
+      detailInFlightRef.current.delete(id)
+      diffInFlightRef.current.delete(id)
+    }
+    const drop = new Set(ids)
+    setDetailsById((prev) => {
+      let changed = false
+      const next = { ...prev }
+      for (const id of drop) {
+        if (id in next) {
+          delete next[id]
+          changed = true
         }
-      } else {
-        args.scope = 'projects'
       }
-      const res = await bridge.callTool<{
-        mergeRequests: MrListItem[]
-        enriched: boolean
-        errors: { host: string; message: string }[]
-        usedFallbackMine?: boolean
-      }>('gitlab_ui_list', args)
-      if (reqId !== listReqIdRef.current) return
-      setListLoading(false)
-      countdownRef.current = 60
-      setCountdown(60)
-      if (!res.ok) {
-        setListErrors([{ host: 'gitlab', message: res.text }])
-        return
+      return changed ? next : prev
+    })
+    setDiffsById((prev) => {
+      let changed = false
+      const next = { ...prev }
+      for (const id of drop) {
+        if (id in next) {
+          delete next[id]
+          changed = true
+        }
       }
-      if (res.data) {
-        setMrs(res.data.mergeRequests ?? [])
-        setListEnriched(Boolean(res.data.enriched))
-        setListErrors(res.data.errors ?? [])
-        setUsedFallbackMine(Boolean(res.data.usedFallbackMine))
+      return changed ? next : prev
+    })
+    if (activeTabRef.current && drop.has(activeTabRef.current.id)) {
+      setDetailSyncError(null)
+    }
+  }, [])
+
+  const loadDiff = useCallback(
+    async (tab: { id: string; host: string; project: string; iid: number }, force = false, opts?: { silent?: boolean }) => {
+      if (!bridge) return
+      const expectedSha = detailsRef.current[tab.id]?.sha ?? ''
+      const inFlight = diffInFlightRef.current.get(tab.id)
+      if (!force && (diffsRef.current[tab.id] || inFlight)) return
+      if (force && opts?.silent && inFlight && inFlight.sha === expectedSha) return
+      const reqId = ++diffReqSeqRef.current
+      diffInFlightRef.current.set(tab.id, { reqId, sha: expectedSha })
+      setDiffLoading(true)
+      try {
+        const res = await bridge.callTool<MrDiffResponse>('gitlab_ui_diff', {
+          host: tab.host,
+          project: tab.project,
+          iid: tab.iid,
+        })
+        if (diffInFlightRef.current.get(tab.id)?.reqId !== reqId) return
+        if (!res.ok) {
+          if (!opts?.silent) pushToast('Failed to load diff', res.text, 'error')
+          return
+        }
+        const latestSha = detailsRef.current[tab.id]?.sha ?? ''
+        const resolution = resolveDiffCompletion({
+          expectedSha,
+          latestSha,
+          hasFiles: Boolean(res.data?.files),
+        })
+        if (resolution.action === 'retry') {
+          diffInFlightRef.current.delete(tab.id)
+          if (openTabsRef.current.some((t) => t.id === tab.id)) {
+            void loadDiffRef.current?.(tab, true, opts)
+          }
+          return
+        }
+        if (resolution.action === 'cache' && res.data?.files) {
+          const files = res.data.files
+          diffsRef.current = { ...diffsRef.current, [tab.id]: files }
+          if (resolution.stampSha) {
+            diffShaRef.current[tab.id] = resolution.stampSha
+          } else {
+            delete diffShaRef.current[tab.id]
+          }
+          setDiffsById((prev) => ({ ...prev, [tab.id]: files }))
+        }
+      } finally {
+        if (diffInFlightRef.current.get(tab.id)?.reqId === reqId) diffInFlightRef.current.delete(tab.id)
+        setDiffLoading(diffInFlightRef.current.size > 0)
       }
     },
-    [bridge, configuredHosts.length, stateFilter, workspace, workspaceScoped, hostOrProject],
+    [bridge, pushToast],
   )
-
-  useEffect(() => {
-    if (!isConnected || configuredHosts.length === 0) return
-    void fetchList()
-  }, [isConnected, configuredHosts.length, fetchList])
-
-  useEffect(() => {
-    if (!autoRefresh || !isConnected || configuredHosts.length === 0) return
-    const id = setInterval(() => {
-      if (document.hidden) return
-      const next = countdownRef.current - 1
-      if (next <= 0) {
-        countdownRef.current = 60
-        setCountdown(60)
-        void fetchList(true)
-      } else {
-        countdownRef.current = next
-        setCountdown(next)
-      }
-    }, 1000)
-    return () => clearInterval(id)
-  }, [autoRefresh, isConnected, configuredHosts.length, fetchList])
+  loadDiffRef.current = loadDiff
 
   const loadDetail = useCallback(
-    async (tab: { id: string; host: string; project: string; iid: number }, force = false) => {
+    async (
+      tab: { id: string; host: string; project: string; iid: number },
+      force = false,
+      opts?: { silent?: boolean; resetBackoff?: boolean },
+    ) => {
       if (!bridge) return
       if (!force && (detailsRef.current[tab.id] || detailInFlightRef.current.has(tab.id))) return
+      if (force && opts?.silent && detailInFlightRef.current.has(tab.id)) return
+      if (opts?.resetBackoff) {
+        detailSyncStateRef.current = clearDetailTabError(detailSyncStateRef.current, tab.id)
+        if (activeTabRef.current?.id === tab.id) setDetailSyncError(null)
+      }
       const reqId = ++detailReqSeqRef.current
       detailInFlightRef.current.set(tab.id, reqId)
-      setDetailLoading(true)
+      detailAttemptAtByIdRef.current[tab.id] = Date.now()
+      const hasCached = Boolean(detailsRef.current[tab.id])
+      if (!hasCached && !opts?.silent) setDetailLoading(true)
+      setDetailRefreshing(true)
       try {
-        const res = await bridge.callTool<{ detail: MrDetail }>('gitlab_ui_detail', {
+        const res = await bridge.callTool<MrDetailResponse>('gitlab_ui_detail', {
           host: tab.host,
           project: tab.project,
           iid: tab.iid,
         })
         if (detailInFlightRef.current.get(tab.id) !== reqId) return
         if (!res.ok) {
-          pushToast('Failed to load MR detail', res.text, 'error')
+          const outcome = recordDetailFetchResult(detailSyncStateRef.current, tab.id, {
+            ok: false,
+            message: res.text,
+            silent: Boolean(opts?.silent),
+          })
+          detailSyncStateRef.current = outcome.nextState
+          if (activeTabRef.current?.id === tab.id) {
+            setDetailSyncError(outcome.syncError)
+          }
+          if (outcome.toastMessage) {
+            pushToast('Failed to load MR detail', outcome.toastMessage, 'error')
+          }
           return
         }
         if (res.data?.detail) {
+          const outcome = recordDetailFetchResult(detailSyncStateRef.current, tab.id, { ok: true })
+          detailSyncStateRef.current = outcome.nextState
+          if (activeTabRef.current?.id === tab.id) {
+            setDetailSyncError(null)
+          }
           const d = res.data.detail
+          const prevDetail = detailsRef.current[tab.id]
+          const nowMs = Date.now()
           detailsRef.current = { ...detailsRef.current, [tab.id]: d }
+          detailFetchedAtRef.current[tab.id] = nowMs
           setDetailsById((prev) => ({ ...prev, [tab.id]: d }))
           setOpenTabs((prev) =>
             prev.map((t) => (t.id === tab.id ? { ...t, title: d.title, state: d.state, pipelineStatus: d.pipeline?.status } : t)),
           )
+
+          const post = planPostDetailActions({
+            prevDetail,
+            nextDetail: d,
+            mrs: mrsRef.current,
+            detailTab: detailTabRef.current,
+            cachedDiffSha: diffShaRef.current[tab.id],
+            hasCachedDiff: Boolean(diffsRef.current[tab.id]),
+          })
+          if (post.nextMrs !== mrsRef.current) {
+            mrsRef.current = post.nextMrs
+            setMrs(post.nextMrs)
+          }
+
+          if (post.diffInvalidated) {
+            const nextDiffs = { ...diffsRef.current }
+            delete nextDiffs[tab.id]
+            diffsRef.current = nextDiffs
+            delete diffShaRef.current[tab.id]
+            setDiffsById((prev) => {
+              if (!(tab.id in prev)) return prev
+              const next = { ...prev }
+              delete next[tab.id]
+              return next
+            })
+          }
+
+          if (post.shouldReloadDiff) {
+            void loadDiffRef.current?.(tab, true, { silent: opts?.silent })
+          }
+          if (post.pipelineTransitionedToTerminal) {
+            void fetchListRef.current?.(true, { coalesce: true })
+          }
         }
       } finally {
         if (detailInFlightRef.current.get(tab.id) === reqId) detailInFlightRef.current.delete(tab.id)
-        setDetailLoading(detailInFlightRef.current.size > 0)
+        const currentActiveId = activeTabRef.current?.id ?? ''
+        const activeInFlight = Boolean(currentActiveId && detailInFlightRef.current.has(currentActiveId))
+        setDetailLoading(activeInFlight && !detailsRef.current[currentActiveId])
+        setDetailRefreshing(activeInFlight)
       }
     },
     [bridge, pushToast],
   )
+  loadDetailRef.current = loadDetail
 
-  const loadDiff = useCallback(
-    async (tab: { id: string; host: string; project: string; iid: number }, force = false) => {
-      if (!bridge) return
-      if (!force && (diffsRef.current[tab.id] || diffInFlightRef.current.has(tab.id))) return
-      const reqId = ++diffReqSeqRef.current
-      diffInFlightRef.current.set(tab.id, reqId)
-      setDiffLoading(true)
+  const fetchList = useCallback(
+    async (silent = false, opts?: { resetBackoff?: boolean; coalesce?: boolean }) => {
+      if (!bridge || configuredHosts.length === 0) return
+      if (opts?.coalesce && listInFlightRef.current) return
+      if (opts?.resetBackoff) listErrorCountRef.current = 0
+      const reqId = ++listReqIdRef.current
+      listInFlightRef.current = true
+      lastListAttemptAtRef.current = Date.now()
+      if (!silent) setListLoading(true)
       try {
-        const res = await bridge.callTool<{ files: DiffFile[] }>('gitlab_ui_diff', {
-          host: tab.host,
-          project: tab.project,
-          iid: tab.iid,
-        })
-        if (diffInFlightRef.current.get(tab.id) !== reqId) return
+        const args: Record<string, unknown> = { state: stateFilter }
+        if (workspace && workspaceScoped) {
+          args.host = workspace.host
+          args.project = workspace.project
+        } else if (hostOrProject === 'mine') {
+          args.scope = 'mine'
+        } else if (hostOrProject.startsWith('host:')) {
+          args.host = hostOrProject.slice(5)
+        } else if (hostOrProject.startsWith('proj:')) {
+          const spec = hostOrProject.slice(5)
+          const sep = spec.indexOf('|')
+          if (sep > 0) {
+            args.host = spec.slice(0, sep)
+            args.project = spec.slice(sep + 1)
+          }
+        } else {
+          args.scope = 'projects'
+        }
+        const res = await bridge.callTool<MrListResponse>('gitlab_ui_list', args)
+        if (reqId !== listReqIdRef.current) return
         if (!res.ok) {
-          pushToast('Failed to load diff', res.text, 'error')
+          listErrorCountRef.current += 1
+          setListErrors([{ host: 'gitlab', message: res.text }])
           return
         }
-        if (res.data?.files) {
-          const files = res.data.files
-          diffsRef.current = { ...diffsRef.current, [tab.id]: files }
-          setDiffsById((prev) => ({ ...prev, [tab.id]: files }))
+        listErrorCountRef.current = 0
+        if (res.data) {
+          const nextMrs = res.data.mergeRequests ?? []
+          mrsRef.current = nextMrs
+          setMrs(nextMrs)
+          setListEnriched(Boolean(res.data.enriched))
+          setListErrors(res.data.errors ?? [])
+          setUsedFallbackMine(Boolean(res.data.usedFallbackMine))
+
+          const currentActive = activeTabRef.current
+          const activeId = currentActive?.id
+          const activeDetailForPlan = activeId ? detailsRef.current[activeId] ?? null : null
+          const activeDetailErrors = activeId ? detailSyncStateRef.current.errorCountsById[activeId] ?? 0 : 0
+          const activeLastDetailAttemptAt = activeId ? detailAttemptAtByIdRef.current[activeId] ?? 0 : 0
+          const listIntervals = computeNextIntervals({
+            autoRefresh: autoRefreshRef.current,
+            hidden: pageHiddenRef.current,
+            focused: windowFocusedRef.current,
+            mrs: nextMrs,
+            activeDetail: activeDetailForPlan,
+            activeTab: currentActive,
+            listErrors: listErrorCountRef.current,
+            detailErrors: activeDetailErrors,
+          })
+          const post = planPostListActions(
+            {
+              mrs: nextMrs,
+              openTabs: openTabsRef.current,
+              activeTab: currentActive,
+              activeDetail: activeDetailForPlan,
+              activeDetailFetchedAtMs: activeId ? detailFetchedAtRef.current[activeId] : undefined,
+              detailErrors: activeDetailErrors,
+              lastDetailAttemptAt: activeLastDetailAttemptAt,
+              detailIntervalMs: listIntervals.detailMs,
+            },
+            Date.now(),
+          )
+          if (post.nextTabs !== openTabsRef.current) {
+            openTabsRef.current = post.nextTabs
+            setOpenTabs(post.nextTabs)
+          }
+          if (post.shouldRefreshActiveDetail && currentActive && !actionBusyRef.current) {
+            void loadDetailRef.current?.(currentActive, true, { silent: true })
+          }
         }
       } finally {
-        if (diffInFlightRef.current.get(tab.id) === reqId) diffInFlightRef.current.delete(tab.id)
-        setDiffLoading(diffInFlightRef.current.size > 0)
+        if (reqId === listReqIdRef.current) {
+          listInFlightRef.current = false
+          setListLoading(false)
+        }
       }
     },
-    [bridge, pushToast],
+    [bridge, configuredHosts.length, stateFilter, workspace, workspaceScoped, hostOrProject],
   )
+  fetchListRef.current = fetchList
 
-  const activeTab = useMemo(() => openTabs.find((t) => t.id === activeTabId) ?? null, [openTabs, activeTabId])
+  useEffect(() => {
+    if (!isConnected || configuredHosts.length === 0) return
+    void fetchList()
+  }, [isConnected, configuredHosts.length, fetchList])
+
+  // Revalidate when the host re-invokes gitlab_mr_dashboard (ontoolresult fires again)
+  const handledBootstrapSeqRef = useRef(0)
+  useEffect(() => {
+    if (bootstrapSeq <= 0 || bootstrapSeq === handledBootstrapSeqRef.current) return
+    const first = handledBootstrapSeqRef.current === 0
+    handledBootstrapSeqRef.current = bootstrapSeq
+    if (first || !isConnected) return
+    const currentBootstrap = latestBootstrapRef.current
+    const hostCount = currentBootstrap?.configuredHosts?.length ?? configuredHosts.length
+    if (hostCount === 0) return
+    void fetchList(true, { resetBackoff: true, coalesce: true })
+    const { target, silent } = resolveBootstrapRefreshTarget(
+      currentBootstrap?.initialSelection,
+      activeTabRef.current,
+      (tabId) => Boolean(detailsRef.current[tabId]),
+    )
+    if (target) {
+      void loadDetail(target, true, { silent, resetBackoff: true })
+    }
+  }, [bootstrapSeq, isConnected, configuredHosts.length, fetchList, loadDetail])
+
+  // Adaptive background polling & wall-clock deadline check (paused when document.hidden)
+  useEffect(() => {
+    const syncTick = () => {
+      const now = Date.now()
+      setNowTick(now)
+      const currentActive = activeTabRef.current
+      const activeId = currentActive?.id
+      const activeDetailForTick = activeId ? detailsRef.current[activeId] ?? null : null
+      const plan = planBackgroundTick(
+        {
+          autoRefresh: autoRefreshRef.current,
+          hidden: pageHiddenRef.current || (typeof document !== 'undefined' ? document.hidden : false),
+          focused: windowFocusedRef.current,
+          actionBusy: actionBusyRef.current,
+          listInFlight: listInFlightRef.current,
+          detailInFlight: Boolean(activeId && detailInFlightRef.current.has(activeId)),
+          lastListAttemptAt: lastListAttemptAtRef.current,
+          lastDetailAttemptAt: activeId ? detailAttemptAtByIdRef.current[activeId] ?? 0 : 0,
+          listErrors: listErrorCountRef.current,
+          detailErrors: activeId ? detailSyncStateRef.current.errorCountsById[activeId] ?? 0 : 0,
+          mrs: mrsRef.current,
+          activeDetail: activeDetailForTick,
+          activeTab: currentActive,
+        },
+        now,
+      )
+      setSyncMode(plan.intervals.mode)
+      if (plan.intervals.listMs !== null) {
+        const rem = computeRemainingMs(lastListAttemptAtRef.current, plan.intervals.listMs, now) ?? 0
+        setCountdown(Math.max(0, Math.ceil(rem / 1000)))
+      }
+      if (plan.runList) {
+        void fetchListRef.current?.(true, { coalesce: true })
+      }
+      if (plan.runDetail && currentActive && detailsRef.current[currentActive.id]) {
+        void loadDetailRef.current?.(currentActive, true, { silent: true })
+      }
+    }
+
+    syncTick()
+    if (!autoRefresh || !isConnected || configuredHosts.length === 0 || pageHidden) return
+    const id = setInterval(syncTick, 1000)
+    return () => clearInterval(id)
+  }, [autoRefresh, isConnected, configuredHosts.length, pageHidden, windowFocused, activeTabId, mrs, detailsById])
+
+  // Focus, visibility, pageshow, online, and MCP App hostcontextchanged recovery
+  useEffect(() => {
+    if (!isConnected || configuredHosts.length === 0) return
+
+    const triggerResume = () => {
+      const hidden = typeof document !== 'undefined' ? document.hidden : false
+      pageHiddenRef.current = hidden
+      setPageHidden(hidden)
+      const now = Date.now()
+      setNowTick(now)
+      const currentActive = activeTabRef.current
+      const plan = planFocusResume(
+        {
+          hidden,
+          autoRefresh: autoRefreshRef.current,
+          actionBusy: actionBusyRef.current,
+          lastFocusSyncAt: lastFocusSyncAtRef.current,
+          hasActiveTab: Boolean(currentActive),
+        },
+        now,
+      )
+      if (!plan.shouldSync) return
+      lastFocusSyncAtRef.current = now
+      listErrorCountRef.current = 0
+      if (currentActive) {
+        detailSyncStateRef.current = clearDetailTabError(detailSyncStateRef.current, currentActive.id)
+        setDetailSyncError(null)
+      }
+      if (plan.refreshList) {
+        void fetchListRef.current?.(true, { resetBackoff: true, coalesce: true })
+      }
+      if (plan.refreshDetail && currentActive) {
+        const hasCached = Boolean(detailsRef.current[currentActive.id])
+        void loadDetailRef.current?.(currentActive, true, { silent: hasCached, resetBackoff: true })
+      }
+    }
+
+    const onVisibilityChange = () => {
+      const hidden = typeof document !== 'undefined' ? document.hidden : false
+      pageHiddenRef.current = hidden
+      setPageHidden(hidden)
+      if (!hidden) triggerResume()
+    }
+    const onFocus = () => {
+      windowFocusedRef.current = true
+      setWindowFocused(true)
+      triggerResume()
+    }
+    const onBlur = () => {
+      windowFocusedRef.current = false
+      setWindowFocused(false)
+    }
+    const onPageShow = () => {
+      triggerResume()
+    }
+    const onOnline = () => {
+      triggerResume()
+    }
+    const onHostContextChanged = () => {
+      if (typeof document !== 'undefined' && !document.hidden) triggerResume()
+    }
+
+    document.addEventListener('visibilitychange', onVisibilityChange)
+    window.addEventListener('focus', onFocus)
+    window.addEventListener('blur', onBlur)
+    window.addEventListener('pageshow', onPageShow)
+    window.addEventListener('online', onOnline)
+    app?.addEventListener('hostcontextchanged', onHostContextChanged)
+
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibilityChange)
+      window.removeEventListener('focus', onFocus)
+      window.removeEventListener('blur', onBlur)
+      window.removeEventListener('pageshow', onPageShow)
+      window.removeEventListener('online', onOnline)
+      app?.removeEventListener('hostcontextchanged', onHostContextChanged)
+    }
+  }, [app, isConnected, configuredHosts.length])
+
   const activeDetail = activeTab ? detailsById[activeTab.id] ?? null : null
   const activeDiff = activeTab ? diffsById[activeTab.id] ?? null : null
 
@@ -379,15 +764,36 @@ export function App() {
     setMoreActionsOpen(false)
     setWorktreeMenuOpen(false)
     setJumpTarget(null)
+    setDetailSyncError(activeTabId ? detailSyncStateRef.current.syncErrorsById[activeTabId] ?? null : null)
+    const activeInFlight = Boolean(activeTabId && detailInFlightRef.current.has(activeTabId))
+    setDetailLoading(activeInFlight && !detailsRef.current[activeTabId ?? ''])
+    setDetailRefreshing(activeInFlight)
   }, [activeTabId])
 
   useEffect(() => {
-    if (activeTab) void loadDetail(activeTab)
-  }, [activeTab, loadDetail])
+    if (!activeTabId) return
+    const tab = openTabsRef.current.find((t) => t.id === activeTabId)
+    if (!tab) return
+    if (!detailsRef.current[tab.id]) {
+      void loadDetail(tab, false)
+      return
+    }
+    const listItem = mrsRef.current.find((m) => m.id === tab.id)
+    if (shouldRefreshTabOnSwitch(detailFetchedAtRef.current[tab.id], Date.now(), listItem, detailsRef.current[tab.id])) {
+      void loadDetail(tab, true, { silent: true })
+    }
+  }, [activeTabId, loadDetail])
 
   useEffect(() => {
-    if (activeTab && detailTab === 'code') void loadDiff(activeTab)
-  }, [activeTab, detailTab, loadDiff])
+    if (!activeTabId || detailTab !== 'code') return
+    const tab = openTabsRef.current.find((t) => t.id === activeTabId)
+    if (!tab) return
+    const hasDiff = Boolean(diffsRef.current[tab.id])
+    const staleDiff = shouldInvalidateDiff(diffShaRef.current[tab.id], detailsRef.current[tab.id]?.sha, hasDiff)
+    if (!hasDiff || staleDiff) {
+      void loadDiff(tab, hasDiff, { silent: hasDiff })
+    }
+  }, [activeTabId, detailTab, loadDiff])
 
   const selectMr = (mr: MrListItem) => {
     setOpenTabs((prev) =>
@@ -400,6 +806,7 @@ export function App() {
   }
 
   const closeTab = (id: string) => {
+    purgeTabCaches([id])
     setOpenTabs((prev) => {
       const idx = prev.findIndex((t) => t.id === id)
       const next = prev.filter((t) => t.id !== id)
@@ -413,6 +820,16 @@ export function App() {
       }
       return next
     })
+  }
+
+  const handleRefreshActiveDetail = () => {
+    if (!activeTab) return
+    listErrorCountRef.current = 0
+    detailSyncStateRef.current = clearDetailTabError(detailSyncStateRef.current, activeTab.id)
+    setDetailSyncError(null)
+    void loadDetail(activeTab, true, { resetBackoff: true })
+    if (detailTab === 'code') void loadDiff(activeTab, true)
+    void fetchList(true, { resetBackoff: true, coalesce: true })
   }
 
   const runAction = async (action: string, extra: Record<string, unknown> = {}) => {
@@ -431,8 +848,21 @@ export function App() {
       return
     }
     pushToast(res.text || `Completed ${action}`, undefined, 'success')
-    await loadDetail(activeTab, true)
-    void fetchList(true)
+    await loadDetail(activeTab, true, { resetBackoff: true })
+    if (action === 'rebase') {
+      const nextDiffs = { ...diffsRef.current }
+      delete nextDiffs[activeTab.id]
+      diffsRef.current = nextDiffs
+      delete diffShaRef.current[activeTab.id]
+      setDiffsById((prev) => {
+        if (!(activeTab.id in prev)) return prev
+        const next = { ...prev }
+        delete next[activeTab.id]
+        return next
+      })
+      if (detailTabRef.current === 'code') void loadDiff(activeTab, true)
+    }
+    void fetchList(true, { resetBackoff: true, coalesce: true })
   }
 
   const loadJobLog = async (jobId: number, mode: 'errors' | 'tail' | 'full'): Promise<string | undefined> => {
@@ -709,6 +1139,7 @@ export function App() {
           activeViewId={activeViewId}
           autoRefresh={autoRefresh}
           countdown={countdown}
+          syncMode={syncMode}
           widthStyle={listWidthStyle}
           onToggleWorkspaceScope={() => setWorkspaceScoped((v) => !v)}
           onChangeQ={(next) => {
@@ -781,7 +1212,18 @@ export function App() {
             setAutoRefresh(next)
             persistPrefs({ autoRefresh: next })
           }}
-          onRefresh={() => void fetchList()}
+          onRefresh={() => {
+            listErrorCountRef.current = 0
+            if (activeTab) {
+              detailSyncStateRef.current = clearDetailTabError(detailSyncStateRef.current, activeTab.id)
+              setDetailSyncError(null)
+            }
+            void fetchList(false, { resetBackoff: true })
+            if (activeTab) {
+              const hasCached = Boolean(detailsRef.current[activeTab.id])
+              void loadDetail(activeTab, true, { silent: hasCached, resetBackoff: true })
+            }
+          }}
           onSelectMr={selectMr}
         />
       ) : null}
@@ -851,6 +1293,7 @@ export function App() {
                   type="button"
                   className="btn btn-ghost btn-icon"
                   onClick={() => {
+                    purgeTabCaches(openTabs.map((t) => t.id))
                     setOpenTabs([])
                     setActiveTabId(null)
                     setMaximized(false)
@@ -868,7 +1311,23 @@ export function App() {
           {detailLoading && !activeDetail ? (
             <div className="empty-state">Loading !{activeTab.iid}…</div>
           ) : !activeDetail ? (
-            <div className="empty-state">Could not load merge request details.</div>
+            <div className="empty-state">
+              <strong style={{ color: 'var(--fg-primary)' }}>Could not load merge request details.</strong>
+              {detailSyncError ? (
+                <span style={{ color: 'var(--fg-secondary)', fontSize: 'var(--text-sm)', maxWidth: 420 }}>
+                  {detailSyncError}
+                </span>
+              ) : null}
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={handleRefreshActiveDetail}
+                disabled={detailRefreshing}
+              >
+                <RefreshIcon spinning={detailRefreshing} />
+                <span>Retry</span>
+              </button>
+            </div>
           ) : (
             <>
               {/* Row 2: Compact 2-line Detail Header */}
@@ -972,6 +1431,17 @@ export function App() {
                       </>
                     ) : null}
 
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-icon"
+                      onClick={handleRefreshActiveDetail}
+                      disabled={detailRefreshing}
+                      title="Refresh merge request details"
+                      aria-label="Refresh merge request"
+                    >
+                      <RefreshIcon spinning={detailRefreshing} />
+                    </button>
+
                     {caps.canOpenLinks ? (
                       <button
                         type="button"
@@ -994,7 +1464,35 @@ export function App() {
                       {activeDetail.authorName ?? activeDetail.author ?? 'unknown'}
                     </span>
                     <span className="meta-sep">·</span>
-                    <span>updated {formatRelativeTime(activeDetail.updatedAt)}</span>
+                    <span>updated {formatRelativeTime(activeDetail.updatedAt, nowTick)}</span>
+                    <span className="meta-sep">·</span>
+                    {detailRefreshing ? (
+                      <span style={{ color: 'var(--fg-info)' }}>syncing…</span>
+                    ) : detailSyncError ? (
+                      <span style={{ color: 'var(--fg-warning)' }} title={detailSyncError}>
+                        sync retry pending
+                      </span>
+                    ) : (
+                      <span
+                        title={
+                          activeDetail.fetchedAt
+                            ? `Last synced at ${activeDetail.fetchedAt}`
+                            : 'Synced with GitLab'
+                        }
+                      >
+                        {isPipelineActive(activeDetail.pipeline?.status) || isMrChecking(activeDetail.mergeStatus) ? (
+                          <span style={{ color: 'var(--fg-info)', fontWeight: 500 }}>live</span>
+                        ) : (
+                          `synced ${formatRelativeTime(
+                            activeDetail.fetchedAt ??
+                              (detailFetchedAtRef.current[activeTab.id]
+                                ? new Date(detailFetchedAtRef.current[activeTab.id]!).toISOString()
+                                : undefined),
+                            nowTick,
+                          ) || 'just now'}`
+                        )}
+                      </span>
+                    )}
                     <span className="meta-sep">·</span>
                     <span className="mono" title={`${activeDetail.host}/${activeDetail.project}!${activeDetail.iid}`}>
                       {activeDetail.project.split('/').pop()}!{activeDetail.iid}
