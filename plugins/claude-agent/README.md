@@ -21,7 +21,7 @@ Interactive [Claude Code](https://docs.anthropic.com/en/docs/claude-code/overvie
   - `claude_ask`: Synchronous consultation in `auto` mode for quick questions (auto-declines interactive permission prompts so it never hangs; defaults to `opus` with `high` effort). Ephemeral one-shot `claude_ask` sessions are archived automatically after completion.
   - `claude_session`: List (with optional `includeArchived`), inspect (`get`), `wait` (up to 60s without cancelling the turn), or `cancel` sessions.
   - UI handoff actions to attach session summaries to your next Antigravity message (`updateModelContext`) or post directly to chat (`sendMessage`).
-- **Scoped Sessions & Archiving**: Tracks Antigravity-created sessions locally in `${PLUGIN_DATA}` without importing external Claude Code CLI history. The sidebar separates active sessions from a collapsed **Archived** section with manual archive/restore actions, auto-archiving completed one-shot `claude_ask` sessions and idle sessions older than 7 days.
+- **Scoped Sessions & Archiving**: Tracks Antigravity-created sessions locally in `${PLUGIN_DATA}` without importing external Claude Code CLI history. The sidebar separates active sessions from a collapsed **Archived** section with manual archive/restore actions, auto-archiving completed one-shot `claude_ask` sessions and idle sessions older than 7 days. Archiving or deleting (with two-click inline confirmation) from either the sidebar or the main pane header clears the main pane to a contextual empty state, with a quick **Undo** toast on archive.
 
 ## Prerequisites & Authentication
 

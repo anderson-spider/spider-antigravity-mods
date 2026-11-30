@@ -8,6 +8,8 @@ import {
   buildTimelineEntries,
   extractLatestTurnResponse,
   formatToolTitle,
+  shouldClearActiveAfterPollSessions,
+  shouldClearActiveAfterPollUpdate,
   stripCwdPrefix,
   summarizeToolGroup,
 } from '../ui/src/lib/timeline.ts'
@@ -21,7 +23,7 @@ import {
   parseFenceOpening,
   pathToFileUri,
 } from '../ui/src/lib/triggers.ts'
-import type { SessionSnapshot, TimelineItem } from '../ui/src/types.ts'
+import type { SessionSnapshot, SessionSummary, TimelineItem } from '../ui/src/types.ts'
 
 test('detectInputTrigger detects leading slash commands and @mentions', () => {
   const slash = detectInputTrigger('  /comp', 7)
@@ -224,4 +226,78 @@ test('ReplyDeliveryTracker backs off transient sendMessage failures, prevents du
   assert.equal(tracker.isDelivered(replyId), true)
   tracker.resetForRetry()
   assert.equal(tracker.canAttempt(replyId, now + 120_000), false)
+})
+
+test('pane clearing helpers clear active non-archived sessions on external archive/delete while keeping inspected archived sessions open', () => {
+  const makeSummary = (sessionId: string, archivedAt?: string): SessionSummary => ({
+    sessionId,
+    title: `Session ${sessionId}`,
+    cwd: '/repo',
+    createdAt: '2026-11-30T00:00:00.000Z',
+    updatedAt: '2026-11-30T00:00:00.000Z',
+    ...(archivedAt ? { archivedAt } : {}),
+    status: 'idle',
+    loadedInProcess: false,
+    pendingPermissionCount: 0,
+    touchedFilesCount: 0,
+  })
+  const makeSnap = (sessionId: string, archivedAt?: string): SessionSnapshot => ({
+    ...makeSummary(sessionId, archivedAt),
+    availableModes: [],
+    availableModels: [],
+    configOptions: [],
+    availableCommands: [],
+    plan: [],
+    touchedFiles: [],
+    pendingPermissions: [],
+    items: [],
+    latestSeq: 1,
+  })
+
+  const activeSnap = makeSnap('s1')
+  assert.equal(shouldClearActiveAfterPollSessions(null, [makeSummary('s1')]), false)
+  assert.equal(shouldClearActiveAfterPollSessions(activeSnap, [makeSummary('s1')]), false)
+  assert.equal(
+    shouldClearActiveAfterPollSessions(activeSnap, [makeSummary('s1'), makeSummary('s2', '2026-11-30T01:00:00.000Z')]),
+    false,
+  )
+  assert.equal(shouldClearActiveAfterPollSessions(activeSnap, [makeSummary('s2')]), true)
+  assert.equal(shouldClearActiveAfterPollSessions(activeSnap, [makeSummary('s1', '2026-11-30T01:00:00.000Z')]), true)
+
+  // Already-archived session intentionally inspected by user remains open
+  const inspectedArchived = makeSnap('s1', '2026-11-30T01:00:00.000Z')
+  assert.equal(
+    shouldClearActiveAfterPollSessions(inspectedArchived, [makeSummary('s1', '2026-11-30T01:00:00.000Z')]),
+    false,
+  )
+  // Unless deleted externally
+  assert.equal(shouldClearActiveAfterPollSessions(inspectedArchived, []), true)
+
+  // Poll event transition !archivedAt -> archivedAt clears active pane; restore (archivedAt -> undefined) does not
+  const archivedByPoll = applyPollEvents(
+    activeSnap,
+    [
+      {
+        seq: 2,
+        type: 'session_meta',
+        sessionId: 's1',
+        summary: makeSummary('s1', '2026-11-30T02:00:00.000Z'),
+      },
+    ],
+    2,
+  )
+  assert.equal(shouldClearActiveAfterPollUpdate(activeSnap, archivedByPoll), true)
+  const restoredByPoll = applyPollEvents(
+    inspectedArchived,
+    [
+      {
+        seq: 3,
+        type: 'session_meta',
+        sessionId: 's1',
+        summary: makeSummary('s1'),
+      },
+    ],
+    3,
+  )
+  assert.equal(shouldClearActiveAfterPollUpdate(inspectedArchived, restoredByPoll), false)
 })

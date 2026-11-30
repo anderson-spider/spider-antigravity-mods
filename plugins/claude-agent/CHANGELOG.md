@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.6.0] - 2026-11-30
+
+### Changed
+
+- Archiving or deleting the currently open session now always clears the main pane immediately (including guarding against in-flight selection races and external poll archive/delete events) instead of leaving archived session details open.
+- Replaced the generic onboarding screen when the pane is cleared while other sessions exist with a contextual `No session selected` empty state displaying active/archived session counts and an **Open Sessions** button on narrow viewports.
+- Added a subtle **Archive** button (for active sessions) and **Delete** button (for any open session) directly in the main pane header alongside the sidebar actions, keeping the narrow sidebar drawer open while archiving or deleting from the sidebar.
+
+### Added
+
+- Lightweight two-click inline delete confirmation (`Confirm?`, auto-resetting after 3.5s, on `Escape`, or on context change) across both the main pane header and sidebar items.
+- Discreet archive and delete toasts, including an **Undo** action on archive that restores the session and reopens it if the pane is still empty.
+
+### Fixed
+
+- Cleared `focusSessionId` in `SessionManager.archiveSession` and gated `pollEvents` `focusValid` on `!focused.archivedAt` so archived sessions are never re-focused automatically on subsequent polls.
+
 ## [0.5.1] - 2026-11-28
 
 ### Fixed
