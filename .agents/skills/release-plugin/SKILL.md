@@ -42,8 +42,8 @@ Ship a plugin change in `spider-antigravity-mods` from a feature branch or workt
 
 6. **Update the installed plugin in Antigravity**:
    - Check `~/.gemini/config/plugins/<name>`: if it is a symlink to the local repo, skip reinstall (already live after step 4).
-   - Otherwise, update in place from the immutable GitHub Release `.zip` URL:
-     `agy plugin install https://github.com/anderson-spider/spider-antigravity-mods/releases/download/<name>-v<X.Y.Z>/<name>-<X.Y.Z>.zip`
+   - Otherwise, update in place from the immutable release tag URL (or verify & unpack the Release `.zip` directory first, since `agy plugin install` does not accept `.zip` files directly):
+     `agy plugin install https://github.com/anderson-spider/spider-antigravity-mods/tree/<name>-v<X.Y.Z>/plugins/<name>`
      (there is no `agy plugin update` subcommand).
    - Verify with `agy plugin list` that `<name>` shows the new `version` and `enabled` status.
    - Done when the installed version matches `plugins/<name>/plugin.json`. Report the PR link, synced `main` SHA, release tag/URL, and remind the user to reopen the UI pane or restart the MCP server if it was already running.
