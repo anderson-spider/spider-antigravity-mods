@@ -1,5 +1,5 @@
 import { basenameOf } from './triggers.ts'
-import type { PollEvent, SessionSnapshot, TimelineItem } from '../types.ts'
+import type { PollEvent, SessionSnapshot, SessionSummary, TimelineItem } from '../types.ts'
 
 export type TimelineEntry =
   | { kind: 'item'; key: string; item: TimelineItem }
@@ -217,4 +217,21 @@ export function applyPollEvents(prev: SessionSnapshot, events: PollEvent[], late
     }
   }
   return next
+}
+
+export function shouldClearActiveAfterPollSessions(
+  active: SessionSnapshot | null,
+  nextSessions: readonly SessionSummary[],
+): boolean {
+  if (!active) return false
+  const match = nextSessions.find(s => s.sessionId === active.sessionId)
+  if (!match) return true
+  return !active.archivedAt && Boolean(match.archivedAt)
+}
+
+export function shouldClearActiveAfterPollUpdate(
+  prev: SessionSnapshot | null,
+  updated: SessionSnapshot | null,
+): boolean {
+  return Boolean(prev && updated && prev.sessionId === updated.sessionId && !prev.archivedAt && updated.archivedAt)
 }

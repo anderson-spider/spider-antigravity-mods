@@ -207,9 +207,15 @@ export type WorkspaceFileMatch = {
   size: number
 }
 
+export type ToastAction = {
+  label: string
+  onClick: () => void
+}
+
 export type ToastMessage = {
   id: number
   title: string
   detail?: string
   tone: 'default' | 'success' | 'error'
+  action?: ToastAction
 }

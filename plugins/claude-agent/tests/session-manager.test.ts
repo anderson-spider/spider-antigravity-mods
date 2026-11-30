@@ -1366,3 +1366,27 @@ test('auto-reply falls back after owner grace window when already-open pane did 
   assert.ok(Date.now() - t0 < 1_000, 'pollEvents must return immediately for unnotified pending reply')
   assert.ok(viewerPoll.pendingReplies?.some(r => r.sessionId === sessionId), 'pane viewing the session should receive fallback pendingReply')
 })
+
+test('archiveSession clears focusSessionId so archived sessions are not re-focused on poll', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'claude-agent-archive-focus-'))
+  const manager = createTestManager(dir, dir)
+  t.after(async () => {
+    await manager.dispose()
+    await rm(dir, { recursive: true, force: true })
+  })
+
+  const boot0 = await manager.getBootstrap({ workspaceRoots: [dir] })
+  const openRes = await manager.handleOpenTool({ prompt: '[trigger:slow] focus check', cwd: dir }, [dir])
+  const opened = openRes.structuredContent as { activeSession?: { sessionId: string }; catalogVersion: number }
+  const sessionId = opened.activeSession!.sessionId
+
+  const prePoll = await manager.pollEvents(undefined, 0, 0, 'view-1', boot0.catalogVersion)
+  assert.equal(prePoll.focusSessionId, sessionId)
+
+  await manager.cancelTurn(sessionId)
+  await manager.archiveSession(sessionId)
+
+  const postPoll = await manager.pollEvents(undefined, 0, 0, 'view-2', boot0.catalogVersion)
+  assert.equal(postPoll.focusSessionId, undefined)
+  assert.equal(Boolean(postPoll.sessions?.find(s => s.sessionId === sessionId)?.archivedAt), true)
+})
