@@ -1,4 +1,5 @@
 // Zero-dependency MCP server over stdio (JSON-RPC 2.0, newline-delimited) with roots/list, tools, and ui:// resources.
+import { readFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import type { Reply } from './session-manager.ts'
@@ -8,16 +9,21 @@ import { SERVER_VERSION as PLUGIN_VERSION } from './version.ts'
 export const PROTOCOL = '2025-06-18'
 export const SERVER_VERSION = PLUGIN_VERSION
 
-/** Eagerly reads the bundled UI HTML at startup so in-place plugin updates cannot cause UI/server skew, while honoring live override paths. */
+/** Synchronously caches the bundled UI HTML at startup so in-place plugin updates cannot cause UI/server skew, while honoring live override paths. */
 export function createBundledHtmlReader(
   defaultPath: string,
   getOverridePath: () => string | undefined = () => undefined,
 ): () => Promise<string> {
-  const bundledHtmlPromise = readFile(defaultPath, 'utf8').catch(() => undefined)
+  let bundledHtml: string | undefined
+  try {
+    bundledHtml = readFileSync(defaultPath, 'utf8')
+  } catch {
+    bundledHtml = undefined
+  }
   return async () => {
     const overridePath = getOverridePath()?.trim()
     if (overridePath) return readFile(overridePath, 'utf8')
-    return (await bundledHtmlPromise) ?? readFile(defaultPath, 'utf8')
+    return bundledHtml ?? readFile(defaultPath, 'utf8')
   }
 }
 

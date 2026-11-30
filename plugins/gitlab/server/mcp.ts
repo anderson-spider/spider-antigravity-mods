@@ -21,16 +21,21 @@ function readPluginVersion(): string {
 export const PROTOCOL = '2025-06-18'
 export const SERVER_VERSION = readPluginVersion()
 
-/** Eagerly reads the bundled dashboard HTML at startup so in-place plugin updates cannot cause UI/server skew, while honoring live override paths. */
+/** Synchronously caches the bundled dashboard HTML at startup so in-place plugin updates cannot cause UI/server skew, while honoring live override paths. */
 export function createBundledHtmlReader(
   defaultPath: string,
   getOverridePath: () => string | undefined = () => undefined,
 ): () => Promise<string> {
-  const bundledHtmlPromise = readFile(defaultPath, 'utf8').catch(() => undefined)
+  let bundledHtml: string | undefined
+  try {
+    bundledHtml = readFileSync(defaultPath, 'utf8')
+  } catch {
+    bundledHtml = undefined
+  }
   return async () => {
     const overridePath = getOverridePath()?.trim()
     if (overridePath) return readFile(overridePath, 'utf8')
-    return (await bundledHtmlPromise) ?? readFile(defaultPath, 'utf8')
+    return bundledHtml ?? readFile(defaultPath, 'utf8')
   }
 }
 

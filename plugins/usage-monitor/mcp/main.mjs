@@ -34,12 +34,16 @@ const [
   { ensureLsEndpointDiscovered },
   { ensureCliStatusLineConfigured },
   { createCachedHtmlReader, createMcpServer },
+  initialDashboardHtml,
+  initialHealthCardHtml,
 ] = await Promise.all([
   import('../backend/api-actions.mjs'),
   import('../backend/config.mjs'),
   import('../backend/ls-discovery.mjs'),
   import('../cli/statusline-config.mjs'),
   import('./server.mjs'),
+  dashboardHtmlPromise,
+  healthCardHtmlPromise,
 ]);
 
 let shuttingDown = false;
@@ -66,10 +70,10 @@ const mcp = createMcpServer({
       // Never terminate the stdio MCP process on bundle mtime drift.
       onRestart: () => {},
     }),
-  readDashboardHtml: createCachedHtmlReader(dashboardHtmlPromise, () =>
+  readDashboardHtml: createCachedHtmlReader(Promise.resolve(initialDashboardHtml), () =>
     readFile(DASHBOARD_HTML_PATH, 'utf8')
   ),
-  readHealthCardHtml: createCachedHtmlReader(healthCardHtmlPromise, () =>
+  readHealthCardHtml: createCachedHtmlReader(Promise.resolve(initialHealthCardHtml), () =>
     readFile(HEALTH_CARD_HTML_PATH, 'utf8')
   ),
   log: (msg) => {
