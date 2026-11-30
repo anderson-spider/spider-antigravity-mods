@@ -1,10 +1,10 @@
 import { execFileSync, spawn } from 'node:child_process'
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { DASHBOARD_MIME, DASHBOARD_URI } from '../server/dashboard.ts'
-import { SERVER_VERSION, folderOf, foldersOf, server, type CallContext, type ResourceEntry } from '../server/mcp.ts'
+import { SERVER_VERSION, createBundledHtmlReader, folderOf, foldersOf, server, type CallContext, type ResourceEntry } from '../server/mcp.ts'
 import { SPECS } from '../server/tools.ts'
 import { expect, test } from './expect.ts'
 
@@ -32,6 +32,9 @@ function session(
 const settle = () => new Promise((resolve) => setTimeout(resolve, 30))
 
 test('initialize answers tools and resources capabilities, and tools/list exposes core, dashboard entrypoint, and app-only tools', async () => {
+  const manifest = JSON.parse(readFileSync(new URL('../plugin.json', import.meta.url), 'utf8')) as { version: string }
+  expect(SERVER_VERSION).toBe(manifest.version)
+
   const { out, send } = session({
     resources: [{ uri: DASHBOARD_URI, name: 'GitLab MR Dashboard', mimeType: DASHBOARD_MIME, read: async () => '<html>ok</html>' }],
   })
@@ -283,6 +286,10 @@ test('node runs server/main.ts over stdio, serves the built dashboard HTML resou
     const parsed = lines.map((l) => JSON.parse(l) as { id?: number | null; result?: unknown; error?: { code?: number } })
     const byId = (id: number) => parsed.find((m) => m.id === id)
     expect(parsed[0]?.error?.code).toBe(-32600)
+    expect((byId(1)?.result as { serverInfo: { name: string; version: string } }).serverInfo).toEqual({
+      name: 'gitlab',
+      version: SERVER_VERSION,
+    })
     expect((byId(2)?.result as { tools: { name: string }[] }).tools).toHaveLength(13)
     expect((byId(3)?.result as { isError: boolean; content: { text: string }[] }).content[0]?.text).toBe('cwd must be an absolute directory path.')
     const noHost = (byId(4)?.result as { isError: boolean; content: { text: string }[] }).content[0]?.text
@@ -299,6 +306,38 @@ test('node runs server/main.ts over stdio, serves the built dashboard HTML resou
 
     const dashRes = byId(6)?.result as { structuredContent: { configuredHosts: string[] } }
     expect(dashRes.structuredContent.configuredHosts).toEqual(['gitlab.alpha.test', 'gitlab.beta.test'])
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+test('createBundledHtmlReader caches startup bundle across in-place overwrites and honors live overrides', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'gitlab-html-test-'))
+  try {
+    const bundlePath = join(root, 'app.html')
+    const overridePath = join(root, 'override.html')
+    writeFileSync(bundlePath, '<html>v1</html>', 'utf8')
+    writeFileSync(overridePath, '<html>dev-1</html>', 'utf8')
+
+    let override: string | undefined
+    const readHtml = createBundledHtmlReader(bundlePath, () => override)
+    expect(await readHtml()).toBe('<html>v1</html>')
+
+    writeFileSync(bundlePath, '<html>v2</html>', 'utf8')
+    expect(await readHtml()).toBe('<html>v1</html>')
+
+    override = overridePath
+    expect(await readHtml()).toBe('<html>dev-1</html>')
+    writeFileSync(overridePath, '<html>dev-2</html>', 'utf8')
+    expect(await readHtml()).toBe('<html>dev-2</html>')
+
+    override = undefined
+    expect(await readHtml()).toBe('<html>v1</html>')
+
+    const latePath = join(root, 'late.html')
+    const readLate = createBundledHtmlReader(latePath)
+    writeFileSync(latePath, '<html>late</html>', 'utf8')
+    expect(await readLate()).toBe('<html>late</html>')
   } finally {
     rmSync(root, { recursive: true, force: true })
   }

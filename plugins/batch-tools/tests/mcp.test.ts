@@ -8,6 +8,7 @@ import { createInterface } from 'node:readline'
 import { describe, it } from 'node:test'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { DEFAULT_INLINE_MAX_BYTES, utf8ByteLength } from '../server/budget.ts'
+import { SERVER_VERSION } from '../server/mcp.ts'
 import { ENV_ALLOW_EDITS, ENV_WORKSPACE_ROOTS } from '../server/policy.ts'
 
 const SERVER_ENTRY = fileURLToPath(new URL('../server/main.ts', import.meta.url))
@@ -239,8 +240,10 @@ describe('MCP stdio E2E (server/main.ts)', () => {
         capabilities: { tools?: unknown; resources?: unknown }
         serverInfo: { name: string; version: string }
       }
+      const manifest = JSON.parse(await fs.readFile(path.join(PLUGIN_ROOT, 'plugin.json'), 'utf8')) as { version: string }
+      assert.equal(SERVER_VERSION, manifest.version)
       assert.equal(initResult.serverInfo.name, 'batch-tools')
-      assert.equal(initResult.serverInfo.version, '0.1.2')
+      assert.equal(initResult.serverInfo.version, SERVER_VERSION)
       assert.ok(initResult.capabilities.tools)
       assert.ok(initResult.capabilities.resources)
       client.notify('notifications/initialized')

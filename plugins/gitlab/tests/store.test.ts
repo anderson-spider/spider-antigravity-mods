@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createStore, defaultState } from '../server/store.ts'
@@ -45,12 +45,26 @@ test('persists preferences, saved views, and filesViewed across store instances'
   }
 })
 
-test('recovers cleanly from corrupted JSON on disk and supports in-memory fallback', async () => {
+test('recovers cleanly from corrupted JSON on disk with backup and supports ENOENT and in-memory fallback', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'gitlab-store-corrupt-'))
   try {
-    writeFileSync(join(dir, 'dashboard-state.json'), '{not valid json', 'utf8')
+    // Missing file (ENOENT) falls back to default state without creating backup files
     const store = createStore(dir)
     expect(await store.load()).toEqual(defaultState())
+    expect(readdirSync(dir)).toEqual([])
+
+    const statePath = join(dir, 'dashboard-state.json')
+    writeFileSync(statePath, '{not valid json', 'utf8')
+    expect(await store.load()).toEqual(defaultState())
+    expect(existsSync(statePath)).toBe(false)
+
+    const backups = readdirSync(dir).filter((f) => f.startsWith('dashboard-state.json.corrupt-'))
+    expect(backups).toHaveLength(1)
+    expect(readFileSync(join(dir, backups[0]!), 'utf8')).toBe('{not valid json')
+
+    await store.savePreferences({ autoRefresh: false })
+    expect(existsSync(statePath)).toBe(true)
+    expect(readdirSync(dir).filter((f) => f.startsWith('dashboard-state.json.corrupt-'))).toEqual(backups)
 
     const mem = createStore(undefined)
     const saved = await mem.saveView({ name: 'In-memory view', filters: { q: 'draft:no' } })

@@ -216,7 +216,12 @@ export function createStore(dataDir?: string): Store {
     if (!filePath) return structuredClone(memory)
     try {
       const raw = await readFile(filePath, 'utf8')
-      memory = sanitizeState(JSON.parse(raw))
+      try {
+        memory = sanitizeState(JSON.parse(raw))
+      } catch {
+        await rename(filePath, `${filePath}.corrupt-${Date.now()}`).catch(() => undefined)
+        memory = defaultState()
+      }
     } catch {
       memory = defaultState()
     }

@@ -1,10 +1,21 @@
 // Zero-dependency MCP server over stdio (JSON-RPC 2.0, newline-delimited) with
 // roots/list discovery, tools, structuredContent pass-through, and optional ui:// resources.
+import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { redactSecrets } from './redact.ts'
 
+function readPluginVersion(): string {
+  try {
+    const raw = readFileSync(new URL('../plugin.json', import.meta.url), 'utf8')
+    const parsed = JSON.parse(raw) as { version?: unknown }
+    return typeof parsed.version === 'string' && parsed.version.trim() ? parsed.version.trim() : '0.0.0'
+  } catch {
+    return '0.0.0'
+  }
+}
+
 export const PROTOCOL = '2025-06-18'
-export const SERVER_VERSION = '0.1.2'
+export const SERVER_VERSION = readPluginVersion()
 
 type Id = string | number
 type Message = {

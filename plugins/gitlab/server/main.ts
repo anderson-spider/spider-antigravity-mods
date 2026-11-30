@@ -1,9 +1,8 @@
 // The gitlab MCP server: started by Antigravity from mcp_config.json, receiving credentials from plugin variables or the user's environment.
-import { readFile } from 'node:fs/promises'
 import { createInterface } from 'node:readline'
 import { fileURLToPath } from 'node:url'
 import { DASHBOARD_MIME, DASHBOARD_URI, runDashboardTool, type DashboardToolName } from './dashboard.ts'
-import { server } from './mcp.ts'
+import { createBundledHtmlReader, server } from './mcp.ts'
 import { gitAt, nodeDeps, resolveCwd } from './node.ts'
 import { ENV_NAME, run } from './run.ts'
 import { createStore } from './store.ts'
@@ -35,6 +34,7 @@ function parseDataDir(argv: readonly string[]): string | undefined {
 const dataDir = parseDataDir(process.argv.slice(2))
 const store = createStore(dataDir)
 const defaultHtmlPath = fileURLToPath(new URL('../ui/dist/app.html', import.meta.url))
+const readDashboardHtml = createBundledHtmlReader(defaultHtmlPath, () => process.env.GITLAB_DASHBOARD_HTML)
 
 const mcp = server({
   write: line => process.stdout.write(`${line}\n`),
@@ -46,7 +46,7 @@ const mcp = server({
       description: 'Interactive merge request dashboard for GitLab (Global sidebar and side pane).',
       mimeType: DASHBOARD_MIME,
       _meta: { ui: { prefersBorder: false } },
-      read: () => readFile(process.env.GITLAB_DASHBOARD_HTML || defaultHtmlPath, 'utf8'),
+      read: readDashboardHtml,
     },
   ],
   call: async (name, input, context) => {

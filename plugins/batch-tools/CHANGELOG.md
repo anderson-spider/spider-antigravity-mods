@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.3 - 2026-11-30
+
+- Read `SERVER_VERSION` dynamically from `plugin.json` in `server/mcp.ts` (with `'0.0.0'` fallback) and verify it in MCP server tests so `plugin.json` serves as the single source of truth for plugin versions.
+
 ## 0.1.2 - 2026-11-28
 
 - Add a lean, language-neutral `rules/AGENTS.md` routing rule so Antigravity automatically prefers `batch_search`, `quick_outline`, `read_slices`, and `apply_edits` for multi-query/multi-file batches (and passes explicit `cwd` on hosts without `roots/list`) while keeping large reads and shell/`git` operations on native tools.

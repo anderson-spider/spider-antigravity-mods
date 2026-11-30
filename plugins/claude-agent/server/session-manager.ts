@@ -30,6 +30,7 @@ import { listDirectories, resolveDirectory, searchWorkspaceFiles } from './fs-he
 import type { ToolInputs } from './inputs.ts'
 import { buildAcpEnv, redactSecrets } from './redact.ts'
 import type { PersistedSession, PersistedTimelineItem, PersistedUsage, Store, UiPreferences } from './store.ts'
+import { SERVER_VERSION } from './version.ts'
 
 export const APP_URI = 'ui://claude-agent/app.html'
 export const APP_MIME = 'text/html;profile=mcp-app'
@@ -971,7 +972,7 @@ export class SessionManager {
         'initialize',
         {
           protocolVersion: 1,
-          clientInfo: { name: 'antigravity-claude-agent', version: '0.6.0' },
+          clientInfo: { name: 'antigravity-claude-agent', version: SERVER_VERSION },
           clientCapabilities: {},
         },
         { timeoutMs: initTimeoutMs },

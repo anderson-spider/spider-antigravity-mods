@@ -71,7 +71,7 @@ export function App() {
   latestBootstrapRef.current = bootstrap
 
   const { app, isConnected, error: connectError } = useApp({
-    appInfo: { name: 'gitlab-mr-dashboard', version: '0.6.0' },
+    appInfo: { name: 'gitlab-mr-dashboard', version: typeof __PLUGIN_VERSION__ === 'string' ? __PLUGIN_VERSION__ : '0.0.0-dev' },
     capabilities: {},
     onAppCreated: (instance) => {
       instance.ontoolresult = (result) => {

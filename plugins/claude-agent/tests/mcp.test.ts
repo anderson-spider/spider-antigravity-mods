@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 import type { ToolInputs } from '../server/inputs.ts'
-import { server } from '../server/mcp.ts'
+import { createBundledHtmlReader, SERVER_VERSION, server } from '../server/mcp.ts'
 import { APP_MIME, APP_URI, SessionManager } from '../server/session-manager.ts'
 import { createStore } from '../server/store.ts'
 
@@ -97,7 +97,11 @@ test('MCP server exposes entrypoints, app-only visibility, ui:// resource, and e
   const manager = new SessionManager({
     store: createStore(dir),
     binaryDeps: {
-      env: { CLAUDE_AGENT_ACP_BIN: process.execPath, CLAUDE_AGENT_ACP_ARGS: FAKE_AGENT },
+      env: {
+        CLAUDE_AGENT_ACP_BIN: process.execPath,
+        CLAUDE_AGENT_ACP_ARGS: FAKE_AGENT,
+        FAKE_ACP_EXPECTED_CLIENT_VERSION: SERVER_VERSION,
+      },
       isExecutable: () => true,
     },
     defaultCwd: dir,
@@ -108,11 +112,15 @@ test('MCP server exposes entrypoints, app-only visibility, ui:// resource, and e
 
   const { request } = rpcHarness(manager, { roots: [dir] })
 
+  const manifest = JSON.parse(await readFile(new URL('../plugin.json', import.meta.url), 'utf8')) as { version: string }
+  assert.equal(SERVER_VERSION, manifest.version)
+
   const init = (await request('initialize', { protocolVersion: '2025-06-18', capabilities: { roots: {} } }, 1)) as {
-    result: { capabilities: { tools: unknown; resources: unknown } }
+    result: { capabilities: { tools: unknown; resources: unknown }; serverInfo: { name: string; version: string } }
   }
   assert.ok(init.result.capabilities.tools)
   assert.ok(init.result.capabilities.resources)
+  assert.deepEqual(init.result.serverInfo, { name: 'claude-agent', version: SERVER_VERSION })
 
   const toolsResp = (await request('tools/list', {}, 2)) as {
     result: { tools: { name: string; inputSchema?: { properties?: { mode?: { enum?: string[] } } }; _meta?: Record<string, unknown> }[] }
@@ -148,7 +156,11 @@ test('MCP server handles invalid actions and malformed tool replies without cras
   const manager = new SessionManager({
     store: createStore(dir),
     binaryDeps: {
-      env: { CLAUDE_AGENT_ACP_BIN: process.execPath, CLAUDE_AGENT_ACP_ARGS: FAKE_AGENT },
+      env: {
+        CLAUDE_AGENT_ACP_BIN: process.execPath,
+        CLAUDE_AGENT_ACP_ARGS: FAKE_AGENT,
+        FAKE_ACP_EXPECTED_CLIENT_VERSION: SERVER_VERSION,
+      },
       isExecutable: () => true,
     },
     defaultCwd: dir,
@@ -188,4 +200,39 @@ test('MCP server handles invalid actions and malformed tool replies without cras
   assert.ok(reply?.result, 'expected JSON-RPC reply even when handler returns undefined')
   assert.equal(reply.result.isError, true)
   assert.ok(reply.result.content?.[0]?.text.includes('invalid reply'))
+})
+
+test('createBundledHtmlReader caches startup bundle across in-place overwrites and honors live overrides', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'claude-agent-html-'))
+  t.after(async () => {
+    await rm(dir, { recursive: true, force: true })
+  })
+
+  const bundlePath = join(dir, 'app.html')
+  const overridePath = join(dir, 'override.html')
+  await writeFile(bundlePath, '<html>v1</html>', 'utf8')
+  await writeFile(overridePath, '<html>dev-1</html>', 'utf8')
+
+  let override: string | undefined
+  const readHtml = createBundledHtmlReader(bundlePath, () => override)
+  assert.equal(await readHtml(), '<html>v1</html>')
+
+  // Simulate an in-place plugin upgrade overwriting ui/dist/app.html on disk.
+  await writeFile(bundlePath, '<html>v2</html>', 'utf8')
+  assert.equal(await readHtml(), '<html>v1</html>')
+
+  // Override path is read dynamically on every call for fast local UI iteration.
+  override = overridePath
+  assert.equal(await readHtml(), '<html>dev-1</html>')
+  await writeFile(overridePath, '<html>dev-2</html>', 'utf8')
+  assert.equal(await readHtml(), '<html>dev-2</html>')
+
+  override = undefined
+  assert.equal(await readHtml(), '<html>v1</html>')
+
+  // When missing at startup, reader falls back to reading defaultPath once present.
+  const latePath = join(dir, 'late.html')
+  const readLate = createBundledHtmlReader(latePath)
+  await writeFile(latePath, '<html>late</html>', 'utf8')
+  assert.equal(await readLate(), '<html>late</html>')
 })
