@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.1] - 2026-11-30
+
+### Changed
+
+- Read `SERVER_VERSION` dynamically from `plugin.json` (shared by `server/mcp.ts` and ACP `clientInfo` in `server/session-manager.ts`), and inject `__PLUGIN_VERSION__` from `plugin.json` via Vite into `ui/src/components/App.tsx` so `plugin.json` is the single source of truth across server and UI.
+- Eagerly read and cache the bundled `ui/dist/app.html` at MCP server startup in `server/main.ts` (`createBundledHtmlReader`) to prevent UI/server version skew during in-place plugin updates, while keeping live reads when `CLAUDE_AGENT_APP_HTML` is set.
+
 ## [0.6.0] - 2026-11-30
 
 ### Changed

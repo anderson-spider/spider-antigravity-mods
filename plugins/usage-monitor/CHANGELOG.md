@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.0.2 - 2026-11-30
+
+### Changed
+
+- **Single-Source Plugin Version (`mcp/server.mjs`, `mcp/build-mcp-app.mjs`, `mcp/ui-bridge-entry.mjs`, `ui/health-card/main.js`):** Read the MCP server and MCP App client versions dynamically from `plugin.json` (`SERVER_VERSION` via `node:fs` and `__PLUGIN_VERSION__` injected by Vite with safe Node fallback) instead of duplicating hardcoded version strings, and add a `build:ui` script in `package.json`.
+
+### Fixed
+
+- **Startup HTML Bundle Cache (`mcp/main.mjs`):** Eagerly read and cache `mcp/dist/dashboard.html` and `mcp/dist/health-card.html` at MCP server startup (falling back to disk only if the initial startup read failed) so an active MCP process continues serving the UI bundle matching its backend version if `${PLUGIN_ROOT}` is overwritten during an in-place plugin update.
+
 ## 2.0.1 - 2026-11-29
 
 ### Fixed

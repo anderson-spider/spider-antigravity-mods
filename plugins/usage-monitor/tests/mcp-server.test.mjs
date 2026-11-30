@@ -1,5 +1,16 @@
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
+import { spawn } from 'node:child_process';
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -8,6 +19,7 @@ import {
   DASHBOARD_URI,
   HEALTH_CARD_URI,
   SERVER_VERSION,
+  createCachedHtmlReader,
   createMcpServer,
   formatDashboardSummary,
   formatSessionHealthSummary,
@@ -35,7 +47,8 @@ async function sendRpc(server, messages, msg) {
 }
 
 describe('Usage Monitor MCP App server', () => {
-  it('completes initialize and ping handshakes with v2.0.1', async () => {
+  it('completes initialize and ping handshakes matching plugin.json version', async () => {
+    const manifest = JSON.parse(readFileSync(join(PLUGIN_DIR, 'plugin.json'), 'utf8'));
     const out = [];
     const srv = createMcpServer({
       write: (line) => out.push(line),
@@ -44,7 +57,8 @@ describe('Usage Monitor MCP App server', () => {
       readHealthCardHtml: async () => '<html></html>',
     });
 
-    assert.equal(SERVER_VERSION, '2.0.1');
+    assert.equal(SERVER_VERSION, manifest.version);
+    assert.match(SERVER_VERSION, /^\d+\.\d+\.\d+/);
 
     const [init] = await sendRpc(srv, out, {
       jsonrpc: '2.0',
@@ -56,7 +70,7 @@ describe('Usage Monitor MCP App server', () => {
     assert.deepEqual(init.result.capabilities, { tools: {}, resources: {} });
     assert.deepEqual(init.result.serverInfo, {
       name: 'usage-monitor',
-      version: '2.0.1',
+      version: SERVER_VERSION,
     });
 
     const [pong] = await sendRpc(srv, out, {
@@ -870,6 +884,164 @@ describe('Usage Monitor MCP App server', () => {
       assert.match(html, /data-mcp-app="true"/);
       assert.doesNotMatch(html, /<script[^>]+src=/i);
       assert.doesNotMatch(html, /<link[^>]+rel=["']stylesheet["']/i);
+    }
+  });
+
+  it('aligns SERVER_VERSION and built MCP App bundles with plugin.json without stale hardcoded versions', () => {
+    const manifest = JSON.parse(readFileSync(join(PLUGIN_DIR, 'plugin.json'), 'utf8'));
+    assert.equal(SERVER_VERSION, manifest.version);
+
+    for (const [fileName, appName] of [
+      ['dashboard.html', 'Usage Monitor'],
+      ['health-card.html', 'Usage Monitor Health Card'],
+    ]) {
+      const html = readFileSync(join(MCP_DIR, 'dist', fileName), 'utf8');
+      assert.ok(
+        html.includes(manifest.version),
+        `${fileName} must embed plugin.json version ${manifest.version}`
+      );
+      assert.equal(
+        html.includes('0.0.0-dev'),
+        false,
+        `${fileName} must not fall back to 0.0.0-dev in Vite bundle`
+      );
+      const appInitPattern = new RegExp(
+        `new\\s+[\\w$]+\\(\\{name:(?:\\\`|["'])${appName}(?:\\\`|["']),version:([\\w$]+|"[^"]+"|'[^']+'|\\\`[^\\\`]+\\\`)\\}`
+      );
+      const match = html.match(appInitPattern);
+      assert.ok(match, `${fileName} must contain App initialization for ${appName}`);
+      const versionExpr = match[1];
+      if (/^[`"']/.test(versionExpr)) {
+        assert.equal(versionExpr.slice(1, -1), manifest.version);
+      } else {
+        const escapedVar = versionExpr.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        const assignMatch = html.match(
+          new RegExp(`\\b${escapedVar}=(?:\`|["'])([^\\\`"']+)(?:\`|["'])`)
+        );
+        assert.ok(assignMatch, `${fileName} must define ${versionExpr} for App version`);
+        assert.equal(assignMatch[1], manifest.version);
+        assert.notEqual(assignMatch[1], '2.0.1');
+      }
+    }
+  });
+
+  it('createCachedHtmlReader serves cached startup promise and falls back only when startup read failed', async () => {
+    let diskContent = '<html>v2</html>';
+    const cachedReader = createCachedHtmlReader(
+      Promise.resolve('<html>v1-startup</html>'),
+      async () => diskContent
+    );
+    diskContent = '<html>v2-overwritten</html>';
+    assert.equal(await cachedReader(), '<html>v1-startup</html>');
+
+    const fallbackReader = createCachedHtmlReader(
+      Promise.reject(new Error('ENOENT')).catch(() => undefined),
+      async () => '<html>recovered-from-disk</html>'
+    );
+    assert.equal(await fallbackReader(), '<html>recovered-from-disk</html>');
+  });
+
+  it('mcp/main.mjs caches bundled HTML at startup across on-disk overwrites', async () => {
+    const tempRoot = mkdtempSync(join(tmpdir(), 'usage-monitor-mcp-cache-'));
+    const tempMcpDir = join(tempRoot, 'mcp');
+    const tempDistDir = join(tempMcpDir, 'dist');
+    const tempDataDir = join(tempRoot, 'data');
+    const tempGeminiDir = join(tempRoot, 'gemini');
+    mkdirSync(tempDistDir, { recursive: true });
+    mkdirSync(tempDataDir, { recursive: true });
+    mkdirSync(tempGeminiDir, { recursive: true });
+
+    try {
+      cpSync(join(MCP_DIR, 'main.mjs'), join(tempMcpDir, 'main.mjs'));
+      symlinkSync(join(MCP_DIR, 'server.mjs'), join(tempMcpDir, 'server.mjs'));
+      for (const rel of ['backend', 'cli', 'shared', 'plugin.json', 'pricing-catalog.json']) {
+        symlinkSync(join(PLUGIN_DIR, rel), join(tempRoot, rel));
+      }
+
+      const initialDash = '<!DOCTYPE html><html><body>dashboard-v2.0.2-startup</body></html>';
+      const initialHealth = '<!DOCTYPE html><html><body>health-v2.0.2-startup</body></html>';
+      writeFileSync(join(tempDistDir, 'dashboard.html'), initialDash, 'utf8');
+      writeFileSync(join(tempDistDir, 'health-card.html'), initialHealth, 'utf8');
+
+      const child = spawn(process.execPath, [join(tempMcpDir, 'main.mjs')], {
+        stdio: ['pipe', 'pipe', 'pipe'],
+        env: {
+          ...process.env,
+          USAGE_MONITOR_RUNTIME_MODE: 'test',
+          USAGE_MONITOR_DATA_DIR: tempDataDir,
+          ANTIGRAVITY_GEMINI_DIR: tempGeminiDir,
+        },
+      });
+
+      const pendingReplies = new Map();
+      let stdoutBuf = '';
+      child.stdout.setEncoding('utf8');
+      child.stdout.on('data', (chunk) => {
+        stdoutBuf += chunk;
+        const lines = stdoutBuf.split('\n');
+        stdoutBuf = lines.pop() ?? '';
+        for (const line of lines) {
+          if (!line.trim()) continue;
+          const msg = JSON.parse(line);
+          const resolver = pendingReplies.get(msg.id);
+          if (resolver) {
+            pendingReplies.delete(msg.id);
+            resolver(msg);
+          }
+        }
+      });
+
+      const rpc = (id, method, params = {}) =>
+        new Promise((resolve, reject) => {
+          const timer = setTimeout(
+            () => reject(new Error(`Timed out waiting for ${method} (id=${id})`)),
+            5000
+          );
+          pendingReplies.set(id, (msg) => {
+            clearTimeout(timer);
+            resolve(msg);
+          });
+          child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id, method, params })}\n`);
+        });
+
+      try {
+        const initReply = await rpc(1, 'initialize', {
+          protocolVersion: '2025-06-18',
+          capabilities: {},
+        });
+        assert.equal(initReply.result.serverInfo.version, SERVER_VERSION);
+
+        // Simulate an in-place plugin update overwriting dist HTML on disk while MCP is running.
+        writeFileSync(
+          join(tempDistDir, 'dashboard.html'),
+          '<!DOCTYPE html><html><body>dashboard-v2.0.3-overwritten</body></html>',
+          'utf8'
+        );
+        writeFileSync(
+          join(tempDistDir, 'health-card.html'),
+          '<!DOCTYPE html><html><body>health-v2.0.3-overwritten</body></html>',
+          'utf8'
+        );
+
+        const dashReply = await rpc(2, 'resources/read', { uri: DASHBOARD_URI });
+        const healthReply = await rpc(3, 'resources/read', { uri: HEALTH_CARD_URI });
+        assert.equal(dashReply.result.contents[0].text, initialDash);
+        assert.equal(healthReply.result.contents[0].text, initialHealth);
+      } finally {
+        child.stdin.end();
+        await new Promise((resolve) => {
+          const killTimer = setTimeout(() => {
+            child.kill('SIGKILL');
+            resolve();
+          }, 2000);
+          child.once('exit', () => {
+            clearTimeout(killTimer);
+            resolve();
+          });
+        });
+      }
+    } finally {
+      rmSync(tempRoot, { recursive: true, force: true });
     }
   });
 });

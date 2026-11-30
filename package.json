@@ -8,10 +8,12 @@
     "node": ">=22.18.0"
   },
   "scripts": {
-    "test": "pnpm -r test",
+    "test": "pnpm -r test && pnpm test:scripts",
+    "test:scripts": "node --test 'scripts/tests/*.test.mjs'",
     "typecheck": "pnpm -r typecheck",
+    "check:versions": "node scripts/check-versions.mjs",
     "validate": "pnpm -r --if-present validate",
-    "check": "pnpm test && pnpm typecheck"
+    "check": "pnpm test && pnpm typecheck && pnpm check:versions"
   },
   "devDependencies": {
     "@types/node": "^26.6.6",

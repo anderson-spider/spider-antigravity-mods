@@ -1,9 +1,8 @@
 // Entry point for the claude-agent MCP server started by Antigravity from mcp_config.json.
-import { readFile } from 'node:fs/promises'
 import { createInterface } from 'node:readline'
 import { fileURLToPath } from 'node:url'
 import type { ToolInputs } from './inputs.ts'
-import { server } from './mcp.ts'
+import { createBundledHtmlReader, server } from './mcp.ts'
 import { APP_MIME, APP_URI, SessionManager } from './session-manager.ts'
 import { createStore } from './store.ts'
 
@@ -30,6 +29,7 @@ const manager = new SessionManager({
   log: line => process.stderr.write(`${line}\n`),
 })
 const defaultHtmlPath = fileURLToPath(new URL('../ui/dist/app.html', import.meta.url))
+const readAppHtml = createBundledHtmlReader(defaultHtmlPath, () => process.env.CLAUDE_AGENT_APP_HTML)
 
 const mcp = server({
   write: line => process.stdout.write(`${line}\n`),
@@ -41,7 +41,7 @@ const mcp = server({
       description: 'Interactive Claude Code chat, permissions, tool diffs, and session manager.',
       mimeType: APP_MIME,
       _meta: { ui: { prefersBorder: false } },
-      read: () => readFile(process.env.CLAUDE_AGENT_APP_HTML || defaultHtmlPath, 'utf8'),
+      read: readAppHtml,
     },
   ],
   call: async (name, input, context) => {

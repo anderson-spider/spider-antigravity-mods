@@ -1,0 +1,408 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'batch-tools-v*'
+      - 'claude-agent-v*'
+      - 'gitlab-v*'
+      - 'usage-monitor-v*'
+  workflow_dispatch:
+    inputs:
+      plugin:
+        description: 'Plugin directory name (required unless rebuild_pages_only is true)'
+        required: false
+        type: string
+        default: ''
+      rebuild_pages_only:
+        description: 'Rebuild and deploy GitHub Pages catalog without creating a release'
+        required: false
+        type: boolean
+        default: false
+
+permissions: {}
+
+jobs:
+  release:
+    if: github.event_name != 'workflow_dispatch' || inputs.rebuild_pages_only != true
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+
+      - name: Resolve and validate release target
+        id: target
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_PLUGIN: ${{ inputs.plugin }}
+        run: |
+          node --input-type=module <<'EOF'
+          import { existsSync, readFileSync, appendFileSync } from 'node:fs';
+          import { join } from 'node:path';
+
+          const eventName = process.env.EVENT_NAME;
+          const refName = process.env.REF_NAME || '';
+          const inputPlugin = (process.env.INPUT_PLUGIN || '').trim();
+
+          let plugin;
+          let tag;
+
+          if (eventName === 'push') {
+            const m = refName.match(/^([a-z0-9][a-z0-9-]*)-v(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)$/);
+            if (!m) {
+              throw new Error(`Tag "${refName}" does not match "<plugin>-v<semver>"`);
+            }
+            plugin = m[1];
+            const tagVersion = m[2];
+            const manifestPath = join('plugins', plugin, 'plugin.json');
+            if (!existsSync(manifestPath)) {
+              throw new Error(`Unknown plugin "${plugin}": missing ${manifestPath}`);
+            }
+            const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
+            if (manifest.version !== tagVersion) {
+              throw new Error(
+                `Tag version "${tagVersion}" does not match ${manifestPath} version "${manifest.version}"`
+              );
+            }
+            tag = refName;
+          } else {
+            if (!inputPlugin || !/^[a-z0-9][a-z0-9-]*$/.test(inputPlugin)) {
+              throw new Error('Provide a valid "plugin" input when rebuild_pages_only is false');
+            }
+            plugin = inputPlugin;
+            const manifestPath = join('plugins', plugin, 'plugin.json');
+            if (!existsSync(manifestPath)) {
+              throw new Error(`Unknown plugin "${plugin}": missing ${manifestPath}`);
+            }
+            const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
+            tag = `${plugin}-v${manifest.version}`;
+          }
+
+          const manifest = JSON.parse(readFileSync(join('plugins', plugin, 'plugin.json'), 'utf8'));
+          const pkgJsonPath = join('plugins', plugin, 'package.json');
+          const pkgJson = existsSync(pkgJsonPath)
+            ? JSON.parse(readFileSync(pkgJsonPath, 'utf8'))
+            : {};
+          const hasBuildUi = Boolean(pkgJson?.scripts?.['build:ui']);
+
+          const out = process.env.GITHUB_OUTPUT;
+          appendFileSync(out, `plugin=${plugin}\n`);
+          appendFileSync(out, `version=${manifest.version}\n`);
+          appendFileSync(out, `tag=${tag}\n`);
+          appendFileSync(out, `has_build_ui=${hasBuildUi}\n`);
+          EOF
+
+      - name: Check version consistency
+        run: pnpm check:versions
+
+      - name: Test and typecheck plugin
+        env:
+          PLUGIN: ${{ steps.target.outputs.plugin }}
+        run: |
+          pnpm --filter "$PLUGIN" test
+          pnpm --filter "$PLUGIN" typecheck
+
+      - name: Build plugin UI bundle
+        if: steps.target.outputs.has_build_ui == 'true'
+        env:
+          PLUGIN: ${{ steps.target.outputs.plugin }}
+        run: pnpm --filter "$PLUGIN" build:ui
+
+      - name: Package plugin archive
+        id: package
+        env:
+          PLUGIN: ${{ steps.target.outputs.plugin }}
+          TAG: ${{ steps.target.outputs.tag }}
+          REPO: ${{ github.repository }}
+        run: |
+          mkdir -p dist
+          node scripts/package-plugin.mjs "$PLUGIN" --out-dir dist --tag "$TAG" --repo "$REPO" --json > dist/package-meta.json
+          cat dist/package-meta.json
+          node --input-type=module <<'EOF'
+          import { appendFileSync, readFileSync } from 'node:fs';
+          import { relative } from 'node:path';
+          const meta = JSON.parse(readFileSync('dist/package-meta.json', 'utf8'));
+          const out = process.env.GITHUB_OUTPUT;
+          appendFileSync(out, `zip_path=${relative(process.cwd(), meta.zipPath)}\n`);
+          appendFileSync(out, `sha256_path=${relative(process.cwd(), meta.sha256Path)}\n`);
+          appendFileSync(out, `sha256=${meta.sha256}\n`);
+          EOF
+
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: ${{ steps.package.outputs.zip_path }}
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PLUGIN: ${{ steps.target.outputs.plugin }}
+          VERSION: ${{ steps.target.outputs.version }}
+          TAG: ${{ steps.target.outputs.tag }}
+          ZIP_PATH: ${{ steps.package.outputs.zip_path }}
+          SHA256_PATH: ${{ steps.package.outputs.sha256_path }}
+          SHA256: ${{ steps.package.outputs.sha256 }}
+        run: |
+          node --input-type=module <<'EOF'
+          import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+          import { join } from 'node:path';
+
+          const plugin = process.env.PLUGIN;
+          const version = process.env.VERSION;
+          const tag = process.env.TAG;
+          const sha256 = process.env.SHA256;
+          const changelogPath = join('plugins', plugin, 'CHANGELOG.md');
+
+          let body = '';
+          if (existsSync(changelogPath)) {
+            const lines = readFileSync(changelogPath, 'utf8').split(/\r?\n/);
+            let capturing = false;
+            const captured = [];
+            for (const line of lines) {
+              const heading = line.match(/^\s*##\s+\[?([^\]\s(]+)\]?(?:\s|\(|$)/);
+              if (heading) {
+                if (capturing) break;
+                if (heading[1] === version) {
+                  capturing = true;
+                  continue;
+                }
+              } else if (capturing) {
+                captured.push(line);
+              }
+            }
+            body = captured.join('\n').trim();
+          }
+
+          const notes = [
+            body || `Release \`${tag}\`.`,
+            '',
+            '---',
+            `SHA-256 (\`${plugin}-${version}.zip\`): \`${sha256}\``,
+          ].join('\n');
+
+          writeFileSync('dist/release-notes.md', `${notes}\n`, 'utf8');
+          EOF
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$ZIP_PATH" "$SHA256_PATH" --clobber
+            gh release edit "$TAG" --title "${PLUGIN} v${VERSION}" --notes-file dist/release-notes.md
+          elif [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ]; then
+            gh release create "$TAG" "$ZIP_PATH" "$SHA256_PATH" \
+              --title "${PLUGIN} v${VERSION}" \
+              --notes-file dist/release-notes.md \
+              --target "${GITHUB_SHA}"
+          else
+            gh release create "$TAG" "$ZIP_PATH" "$SHA256_PATH" \
+              --title "${PLUGIN} v${VERSION}" \
+              --notes-file dist/release-notes.md \
+              --verify-tag
+          fi
+
+  pages:
+    needs: release
+    if: always() && (needs.release.result == 'success' || needs.release.result == 'skipped')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.ref_type == 'tag' && github.event.repository.default_branch || github.ref }}
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+
+      - name: Collect latest published plugin releases
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mkdir -p /tmp/release-hashes
+          node --input-type=module <<'EOF'
+          import { execFileSync } from 'node:child_process';
+          import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+          import { join } from 'node:path';
+
+          function compareSemver(a, b) {
+            const parse = (v) => {
+              const [core, pre] = v.split('-', 2);
+              return { nums: core.split('.').map((n) => Number.parseInt(n, 10)), pre: pre ?? '' };
+            };
+            const pa = parse(a);
+            const pb = parse(b);
+            for (let i = 0; i < 3; i += 1) {
+              if (pa.nums[i] !== pb.nums[i]) return pa.nums[i] - pb.nums[i];
+            }
+            if (pa.pre === pb.pre) return 0;
+            if (!pa.pre) return 1;
+            if (!pb.pre) return -1;
+            return pa.pre < pb.pre ? -1 : 1;
+          }
+
+          const pluginNames = readdirSync('plugins', { withFileTypes: true })
+            .filter((d) => d.isDirectory())
+            .map((d) => d.name)
+            .sort();
+
+          const listJson = execFileSync(
+            'gh',
+            ['release', 'list', '--exclude-drafts', '--exclude-pre-releases', '--limit', '200', '--json', 'tagName'],
+            { encoding: 'utf8' }
+          );
+          const releases = JSON.parse(listJson);
+          const entries = [];
+
+          for (const name of pluginNames) {
+            const prefix = `${name}-v`;
+            const matching = [];
+            for (const rel of releases) {
+              if (typeof rel.tagName !== 'string' || !rel.tagName.startsWith(prefix)) continue;
+              const ver = rel.tagName.slice(prefix.length);
+              if (/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(ver)) {
+                matching.push({ tag: rel.tagName, version: ver });
+              }
+            }
+            matching.sort((a, b) => compareSemver(b.version, a.version));
+            if (matching.length === 0) {
+              console.log(`No published release found for ${name}; skipping.`);
+              continue;
+            }
+
+            let selected = null;
+            for (const candidate of matching) {
+              const viewJson = execFileSync(
+                'gh',
+                ['release', 'view', candidate.tag, '--json', 'tagName,url,assets'],
+                { encoding: 'utf8' }
+              );
+              const detail = JSON.parse(viewJson);
+              const expectedZip = `${name}-${candidate.version}.zip`;
+              const expectedSha = `${expectedZip}.sha256`;
+              const zipAsset = detail.assets?.find((a) => a.name === expectedZip);
+              const shaAsset = detail.assets?.find((a) => a.name === expectedSha);
+              if (!zipAsset || !shaAsset) {
+                console.log(`Release ${candidate.tag} is missing ${expectedZip} or ${expectedSha}; skipping candidate.`);
+                continue;
+              }
+              const hashDir = join('/tmp/release-hashes', name);
+              mkdirSync(hashDir, { recursive: true });
+              execFileSync(
+                'gh',
+                ['release', 'download', candidate.tag, '--pattern', expectedSha, '--dir', hashDir, '--clobber'],
+                { encoding: 'utf8' }
+              );
+              const shaText = readFileSync(join(hashDir, expectedSha), 'utf8').trim();
+              const shaMatch = shaText.match(/^([0-9a-f]{64})(?:\s|$)/i);
+              if (!shaMatch) {
+                throw new Error(`Invalid sha256 asset content in ${candidate.tag}/${expectedSha}`);
+              }
+              selected = {
+                name,
+                version: candidate.version,
+                tag: candidate.tag,
+                downloadUrl: zipAsset.url,
+                releaseUrl: detail.url,
+                sha256: shaMatch[1].toLowerCase(),
+              };
+              break;
+            }
+
+            if (selected) {
+              entries.push(selected);
+            }
+          }
+
+          writeFileSync('/tmp/releases.json', `${JSON.stringify(entries, null, 2)}\n`, 'utf8');
+          console.log(`Collected ${entries.length} released plugin(s).`);
+          EOF
+
+      - name: Build marketplace.json, updates.json, and landing page
+        env:
+          REPO: ${{ github.repository }}
+        run: |
+          node scripts/build-catalog.mjs --input /tmp/releases.json --out-dir _site --repo "$REPO" --plugins-dir plugins
+          node --input-type=module <<'EOF'
+          import { readFileSync, writeFileSync } from 'node:fs';
+
+          const esc = (s) =>
+            String(s)
+              .replace(/&/g, '&amp;')
+              .replace(/</g, '&lt;')
+              .replace(/>/g, '&gt;')
+              .replace(/"/g, '&quot;');
+
+          const marketplace = JSON.parse(readFileSync('_site/marketplace.json', 'utf8'));
+          const updates = JSON.parse(readFileSync('_site/updates.json', 'utf8'));
+
+          const rows = marketplace.plugins
+            .map((p) => {
+              const info = updates.plugins[p.name] || {};
+              return `<tr>
+                <td><strong>${esc(p.name)}</strong></td>
+                <td><code>${esc(p.version)}</code></td>
+                <td>${esc(p.description)}</td>
+                <td><code>agy plugin install ${esc(p.source.url)}</code></td>
+                <td><a href="${esc(info.releaseUrl || p.source.url)}">${esc(info.tag || p.version)}</a></td>
+              </tr>`;
+            })
+            .join('\n');
+
+          const html = `<!doctype html>
+          <html lang="en">
+          <head>
+            <meta charset="utf-8" />
+            <meta name="viewport" content="width=device-width, initial-scale=1" />
+            <title>${esc(marketplace.name)} — Antigravity Plugin Catalog</title>
+            <style>
+              body { font-family: system-ui, -apple-system, sans-serif; max-width: 980px; margin: 2rem auto; padding: 0 1rem; line-height: 1.5; color: #1f2328; }
+              code { background: #f6f8fa; padding: 0.15rem 0.35rem; border-radius: 4px; font-size: 0.9em; word-break: break-all; }
+              table { width: 100%; border-collapse: collapse; margin-top: 1.5rem; }
+              th, td { border: 1px solid #d0d7de; padding: 0.6rem 0.75rem; text-align: left; vertical-align: top; }
+              th { background: #f6f8fa; }
+            </style>
+          </head>
+          <body>
+            <h1>${esc(marketplace.name)}</h1>
+            <p>Static plugin catalog for Google Antigravity. Feeds: <a href="./marketplace.json">marketplace.json</a> · <a href="./updates.json">updates.json</a></p>
+            <p>Updated: <code>${esc(updates.updatedAt)}</code></p>
+            <table>
+              <thead>
+                <tr><th>Plugin</th><th>Version</th><th>Description</th><th>Install</th><th>Release</th></tr>
+              </thead>
+              <tbody>
+                ${rows || '<tr><td colspan="5">No plugin releases published yet.</td></tr>'}
+              </tbody>
+            </table>
+          </body>
+          </html>
+          `;
+          writeFileSync('_site/index.html', html, 'utf8');
+          EOF
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: _site
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v5

@@ -23,18 +23,27 @@ const DASHBOARD_HTML_PATH = join(MCP_DIR, 'dist', 'dashboard.html');
 const HEALTH_CARD_HTML_PATH = join(MCP_DIR, 'dist', 'health-card.html');
 const CLI_SNAPSHOT_REFRESH_MS = 60_000;
 
+// Eagerly read bundled HTML at startup so an in-memory MCP process keeps serving
+// the UI bundle matching its backend version across in-place plugin updates.
+const dashboardHtmlPromise = readFile(DASHBOARD_HTML_PATH, 'utf8').catch(() => undefined);
+const healthCardHtmlPromise = readFile(HEALTH_CARD_HTML_PATH, 'utf8').catch(() => undefined);
+
 const [
   { dispatchBridgeApiRequest },
   { loadSettings, lsRuntimeEndpoint },
   { ensureLsEndpointDiscovered },
   { ensureCliStatusLineConfigured },
-  { createMcpServer },
+  { createCachedHtmlReader, createMcpServer },
+  initialDashboardHtml,
+  initialHealthCardHtml,
 ] = await Promise.all([
   import('../backend/api-actions.mjs'),
   import('../backend/config.mjs'),
   import('../backend/ls-discovery.mjs'),
   import('../cli/statusline-config.mjs'),
   import('./server.mjs'),
+  dashboardHtmlPromise,
+  healthCardHtmlPromise,
 ]);
 
 let shuttingDown = false;
@@ -61,8 +70,12 @@ const mcp = createMcpServer({
       // Never terminate the stdio MCP process on bundle mtime drift.
       onRestart: () => {},
     }),
-  readDashboardHtml: () => readFile(DASHBOARD_HTML_PATH, 'utf8'),
-  readHealthCardHtml: () => readFile(HEALTH_CARD_HTML_PATH, 'utf8'),
+  readDashboardHtml: createCachedHtmlReader(Promise.resolve(initialDashboardHtml), () =>
+    readFile(DASHBOARD_HTML_PATH, 'utf8')
+  ),
+  readHealthCardHtml: createCachedHtmlReader(Promise.resolve(initialHealthCardHtml), () =>
+    readFile(HEALTH_CARD_HTML_PATH, 'utf8')
+  ),
   log: (msg) => {
     process.stderr.write(`${msg}\n`);
   },

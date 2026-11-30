@@ -48,7 +48,7 @@ export function App() {
   const workspaceRootsRef = useRef<string[]>([])
 
   const { app, isConnected, error: connectError } = useApp({
-    appInfo: { name: 'claude-agent-ui', version: '0.6.0' },
+    appInfo: { name: 'claude-agent-ui', version: typeof __PLUGIN_VERSION__ === 'string' ? __PLUGIN_VERSION__ : '0.0.0-dev' },
     capabilities: {},
     onAppCreated: instance => {
       instance.ontoolresult = result => {

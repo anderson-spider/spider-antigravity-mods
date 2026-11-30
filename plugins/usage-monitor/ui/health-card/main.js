@@ -23,7 +23,7 @@ import {
   resolveMcpApiToolResult,
 } from '../../shared/mcp-transport.mjs';
 
-const APP_VERSION = '2.0.1';
+const APP_VERSION = typeof __PLUGIN_VERSION__ === 'string' ? __PLUGIN_VERSION__ : '0.0.0-dev';
 
 const COPY = Object.freeze({
   'en-US': {

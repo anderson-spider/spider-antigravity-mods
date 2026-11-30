@@ -6,10 +6,10 @@ Native plugins for [Google Antigravity](https://antigravity.google) by [anderson
 
 | Plugin | Version | Description |
 | :--- | :--- | :--- |
-| [`batch-tools`](./plugins/batch-tools) | `0.1.2` | Hardened, zero-dependency batch code search (`ripgrep` with pure-Node fallback), multi-file symbol outlines and line slices, and atomic multi-file edits with strict workspace confinement and inline byte budgeting. |
-| [`claude-agent`](./plugins/claude-agent) | `0.6.0` | Agent-driven Claude Code monitor and Antigravity bridge powered by `@agentclientprotocol/claude-agent-acp`, with streaming responses, grouped tool timelines, diffs, permission approvals, automatic async reply delivery, and scoped session archiving and persistence across sidebar and side pane. |
-| [`gitlab`](./plugins/gitlab) | `0.6.0` | Work on GitLab merge requests, comments, draft notes, pipelines, jobs, and labels with an interactive MR Dashboard (adaptive live sync, multi-repo tracking, isolated worktree checkout, hierarchical diff file tree, Global sidebar & side pane) across `gitlab.com` and self-hosted GitLab instances. |
-| [`usage-monitor`](./plugins/usage-monitor) | `2.0.1` | Local offline MCP App and CLI `statusLine` monitor for token usage, generation speed (`tok/s`), TTFT, context breakdown, quota pace, and Session Health diagnostics (left sidebar `global`, right side pane `aux_pane`, and inline chat health card). |
+| [`batch-tools`](./plugins/batch-tools) | `0.1.3` | Hardened, zero-dependency batch code search (`ripgrep` with pure-Node fallback), multi-file symbol outlines and line slices, and atomic multi-file edits with strict workspace confinement and inline byte budgeting. |
+| [`claude-agent`](./plugins/claude-agent) | `0.6.1` | Agent-driven Claude Code monitor and Antigravity bridge powered by `@agentclientprotocol/claude-agent-acp`, with streaming responses, grouped tool timelines, diffs, permission approvals, automatic async reply delivery, and scoped session archiving and persistence across sidebar and side pane. |
+| [`gitlab`](./plugins/gitlab) | `0.6.1` | Work on GitLab merge requests, comments, draft notes, pipelines, jobs, and labels with an interactive MR Dashboard (adaptive live sync, multi-repo tracking, isolated worktree checkout, hierarchical diff file tree, Global sidebar & side pane) across `gitlab.com` and self-hosted GitLab instances. |
+| [`usage-monitor`](./plugins/usage-monitor) | `2.0.2` | Local offline MCP App and CLI `statusLine` monitor for token usage, generation speed (`tok/s`), TTFT, context breakdown, quota pace, and Session Health diagnostics (left sidebar `global`, right side pane `aux_pane`, and inline chat health card). |
 
 ## Prerequisites
 
@@ -18,7 +18,16 @@ Native plugins for [Google Antigravity](https://antigravity.google) by [anderson
 
 ## Installing a plugin
 
-Install any plugin directly from its GitHub subdirectory with the `agy` CLI:
+Install any plugin from its immutable GitHub Release `.zip` archive (pre-packaged runtime files with `.sha256` checksums and GitHub build provenance attestations):
+
+```bash
+agy plugin install https://github.com/anderson-spider/spider-antigravity-mods/releases/download/batch-tools-v0.1.3/batch-tools-0.1.3.zip
+agy plugin install https://github.com/anderson-spider/spider-antigravity-mods/releases/download/claude-agent-v0.6.1/claude-agent-0.6.1.zip
+agy plugin install https://github.com/anderson-spider/spider-antigravity-mods/releases/download/gitlab-v0.6.1/gitlab-0.6.1.zip
+agy plugin install https://github.com/anderson-spider/spider-antigravity-mods/releases/download/usage-monitor-v2.0.2/usage-monitor-2.0.2.zip
+```
+
+Alternatively, install directly from a plugin's `main` subdirectory URL:
 
 ```bash
 agy plugin install https://github.com/anderson-spider/spider-antigravity-mods/tree/main/plugins/batch-tools
@@ -27,7 +36,9 @@ agy plugin install https://github.com/anderson-spider/spider-antigravity-mods/tr
 agy plugin install https://github.com/anderson-spider/spider-antigravity-mods/tree/main/plugins/usage-monitor
 ```
 
-Re-running `agy plugin install` with the same URL updates an existing installation in place; `agy plugin uninstall <plugin>` removes it.
+Static catalog feeds (`marketplace.json` and `updates.json`) are published via GitHub Pages at `https://anderson-spider.github.io/spider-antigravity-mods/`.
+
+Re-running `agy plugin install` with a release `.zip` or repo URL updates an existing installation in place; `agy plugin uninstall <plugin>` removes it.
 
 Plugins that declare MCP `variables` install disabled until you enable them and fill in their credentials in Antigravity (`/plugin` in the CLI or **Customizations > Installed** in Antigravity Desktop). See each plugin's README for configuration details.
 
@@ -40,7 +51,7 @@ git clone https://github.com/anderson-spider/spider-antigravity-mods.git
 ln -s "$(pwd)/spider-antigravity-mods/plugins/<plugin>" ~/.gemini/config/plugins/<plugin>
 ```
 
-Run checks and strict manifest validation from the repository root:
+Run checks (plugin tests, release script tests, typechecks, and version consistency) and strict manifest validation from the repository root:
 
 ```bash
 pnpm install

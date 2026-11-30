@@ -4,7 +4,7 @@
  * (zero external network requests, CSP-safe, < 10 MiB each).
  */
 
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build as viteBuild } from 'vite';
@@ -13,6 +13,15 @@ const MCP_DIR = dirname(fileURLToPath(import.meta.url));
 const PLUGIN_DIR = dirname(MCP_DIR);
 const DIST_DIR = join(MCP_DIR, 'dist');
 const MAX_RESOURCE_BYTES = 10 * 1024 * 1024;
+
+function readPluginVersion() {
+  const manifest = JSON.parse(readFileSync(join(PLUGIN_DIR, 'plugin.json'), 'utf8'));
+  const version = typeof manifest?.version === 'string' ? manifest.version.trim() : '';
+  if (!version) {
+    throw new Error('Missing version in plugin.json');
+  }
+  return version;
+}
 
 function escapeInlineScript(code) {
   return String(code).replace(/<\/(script)/gi, '<\\/$1');
@@ -30,11 +39,15 @@ async function buildSingleHtmlApp({
   title,
   rootId,
   htmlAttrs,
+  pluginVersion,
 }) {
   const result = await viteBuild({
     configFile: false,
     logLevel: 'silent',
     root: PLUGIN_DIR,
+    define: {
+      __PLUGIN_VERSION__: JSON.stringify(pluginVersion),
+    },
     build: {
       write: false,
       sourcemap: false,
@@ -107,6 +120,7 @@ async function buildSingleHtmlApp({
 }
 
 export async function buildMcpAppHtml() {
+  const pluginVersion = readPluginVersion();
   const dashboard = await buildSingleHtmlApp({
     entryPath: join(MCP_DIR, 'dashboard-entry.mjs'),
     outFileName: 'dashboard.html',
@@ -115,6 +129,7 @@ export async function buildMcpAppHtml() {
     title: 'Usage &amp; Speed Monitor',
     rootId: 'app-root',
     htmlAttrs: 'lang="en" data-mcp-app="true" data-surface="global"',
+    pluginVersion,
   });
 
   const healthCard = await buildSingleHtmlApp({
@@ -125,6 +140,7 @@ export async function buildMcpAppHtml() {
     title: 'Session Health',
     rootId: 'health-card-root',
     htmlAttrs: 'lang="en" data-mcp-app="true" data-surface="inline"',
+    pluginVersion,
   });
 
   return {

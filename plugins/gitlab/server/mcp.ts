@@ -2,12 +2,42 @@
 // tools and UI resources and answers their calls. The client's roots name the session's folder, read again when the
 // client says they changed, so git runs where the session works. Pure: the streams, resources, folder's handlers and
 // the call are injected.
+import { readFileSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { SPECS, type ToolSpec } from './tools.ts'
 import type { Reply } from './run.ts'
 
+function readPluginVersion(): string {
+  try {
+    const raw = readFileSync(new URL('../plugin.json', import.meta.url), 'utf8')
+    const parsed = JSON.parse(raw) as { version?: unknown }
+    return typeof parsed.version === 'string' && parsed.version.trim() ? parsed.version.trim() : '0.0.0'
+  } catch {
+    return '0.0.0'
+  }
+}
+
 export const PROTOCOL = '2025-06-18'
-export const SERVER_VERSION = '0.6.0'
+export const SERVER_VERSION = readPluginVersion()
+
+/** Synchronously caches the bundled dashboard HTML at startup so in-place plugin updates cannot cause UI/server skew, while honoring live override paths. */
+export function createBundledHtmlReader(
+  defaultPath: string,
+  getOverridePath: () => string | undefined = () => undefined,
+): () => Promise<string> {
+  let bundledHtml: string | undefined
+  try {
+    bundledHtml = readFileSync(defaultPath, 'utf8')
+  } catch {
+    bundledHtml = undefined
+  }
+  return async () => {
+    const overridePath = getOverridePath()?.trim()
+    if (overridePath) return readFile(overridePath, 'utf8')
+    return bundledHtml ?? readFile(defaultPath, 'utf8')
+  }
+}
 
 type Id = string | number
 type Message = { jsonrpc?: string; id?: Id | null; method?: string; params?: Record<string, unknown>; result?: unknown; error?: unknown }

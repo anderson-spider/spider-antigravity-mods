@@ -418,6 +418,17 @@ createInterface({ input: process.stdin }).on('line', line => {
   const id = msg.id!
   switch (msg.method) {
     case 'initialize': {
+      if (process.env.FAKE_ACP_EXPECTED_CLIENT_VERSION) {
+        const clientVersion = (params.clientInfo as { version?: unknown } | undefined)?.version
+        if (clientVersion !== process.env.FAKE_ACP_EXPECTED_CLIENT_VERSION) {
+          write({
+            jsonrpc: '2.0',
+            id,
+            error: { code: -32602, message: `Unexpected clientInfo.version: ${String(clientVersion)}` },
+          })
+          return
+        }
+      }
       const replyInit = () => {
         write({
           jsonrpc: '2.0',
