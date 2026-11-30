@@ -342,18 +342,21 @@ jobs:
               .replace(/>/g, '&gt;')
               .replace(/"/g, '&quot;');
 
+          const repo = process.env.REPO || 'anderson-spider/spider-antigravity-mods';
           const marketplace = JSON.parse(readFileSync('_site/marketplace.json', 'utf8'));
           const updates = JSON.parse(readFileSync('_site/updates.json', 'utf8'));
 
           const rows = marketplace.plugins
             .map((p) => {
               const info = updates.plugins[p.name] || {};
+              const ref = info.tag || 'main';
+              const installUrl = `https://github.com/${repo}/tree/${ref}/plugins/${p.name}`;
               return `<tr>
                 <td><strong>${esc(p.name)}</strong></td>
                 <td><code>${esc(p.version)}</code></td>
                 <td>${esc(p.description)}</td>
-                <td><code>agy plugin install ${esc(p.source.url)}</code></td>
-                <td><a href="${esc(info.releaseUrl || p.source.url)}">${esc(info.tag || p.version)}</a></td>
+                <td><code>agy plugin install ${esc(installUrl)}</code></td>
+                <td><a href="${esc(info.releaseUrl || p.source.url)}">${esc(info.tag || p.version)}</a> · <a href="${esc(p.source.url)}">.zip</a></td>
               </tr>`;
             })
             .join('\n');

@@ -18,27 +18,30 @@ Native plugins for [Google Antigravity](https://antigravity.google) by [anderson
 
 ## Installing a plugin
 
-Install any plugin from its immutable GitHub Release `.zip` archive (pre-packaged runtime files with `.sha256` checksums and GitHub build provenance attestations):
+Install any plugin directly at its immutable release tag with `agy`:
 
 ```bash
-agy plugin install https://github.com/anderson-spider/spider-antigravity-mods/releases/download/batch-tools-v0.1.3/batch-tools-0.1.3.zip
-agy plugin install https://github.com/anderson-spider/spider-antigravity-mods/releases/download/claude-agent-v0.6.1/claude-agent-0.6.1.zip
-agy plugin install https://github.com/anderson-spider/spider-antigravity-mods/releases/download/gitlab-v0.6.1/gitlab-0.6.1.zip
-agy plugin install https://github.com/anderson-spider/spider-antigravity-mods/releases/download/usage-monitor-v2.0.2/usage-monitor-2.0.2.zip
+agy plugin install https://github.com/anderson-spider/spider-antigravity-mods/tree/batch-tools-v0.1.3/plugins/batch-tools
+agy plugin install https://github.com/anderson-spider/spider-antigravity-mods/tree/claude-agent-v0.6.1/plugins/claude-agent
+agy plugin install https://github.com/anderson-spider/spider-antigravity-mods/tree/gitlab-v0.6.1/plugins/gitlab
+agy plugin install https://github.com/anderson-spider/spider-antigravity-mods/tree/usage-monitor-v2.0.2/plugins/usage-monitor
 ```
 
-Alternatively, install directly from a plugin's `main` subdirectory URL:
+Alternatively, install the latest `main` subdirectory or verify and unpack the lean GitHub Release `.zip` archive (which ships runtime-only files without `tests/` or screenshots, accompanied by `.sha256` checksums and GitHub build provenance attestations):
 
 ```bash
-agy plugin install https://github.com/anderson-spider/spider-antigravity-mods/tree/main/plugins/batch-tools
-agy plugin install https://github.com/anderson-spider/spider-antigravity-mods/tree/main/plugins/claude-agent
-agy plugin install https://github.com/anderson-spider/spider-antigravity-mods/tree/main/plugins/gitlab
-agy plugin install https://github.com/anderson-spider/spider-antigravity-mods/tree/main/plugins/usage-monitor
+# Latest main branch
+agy plugin install https://github.com/anderson-spider/spider-antigravity-mods/tree/main/plugins/<plugin>
+
+# Or install a SHA-256-verified lean release .zip (agy plugin install expects a directory, not a .zip path)
+curl -fsSLO https://github.com/anderson-spider/spider-antigravity-mods/releases/download/<plugin>-v<X.Y.Z>/<plugin>-<X.Y.Z>.zip
+curl -fsSLO https://github.com/anderson-spider/spider-antigravity-mods/releases/download/<plugin>-v<X.Y.Z>/<plugin>-<X.Y.Z>.zip.sha256
+shasum -a 256 -c <plugin>-<X.Y.Z>.zip.sha256 && unzip -q <plugin>-<X.Y.Z>.zip -d /tmp/<plugin> && agy plugin install /tmp/<plugin>
 ```
 
-Static catalog feeds (`marketplace.json` and `updates.json`) are published via GitHub Pages at `https://anderson-spider.github.io/spider-antigravity-mods/`.
+Static catalog feeds (`marketplace.json` for `agy plugin validate` and `updates.json`) are published via GitHub Pages at `https://anderson-spider.github.io/spider-antigravity-mods/`.
 
-Re-running `agy plugin install` with a release `.zip` or repo URL updates an existing installation in place; `agy plugin uninstall <plugin>` removes it.
+Re-running `agy plugin install` updates an existing installation in place; `agy plugin uninstall <plugin>` removes it.
 
 Plugins that declare MCP `variables` install disabled until you enable them and fill in their credentials in Antigravity (`/plugin` in the CLI or **Customizations > Installed** in Antigravity Desktop). See each plugin's README for configuration details.
 
