@@ -211,7 +211,7 @@ jobs:
 
   build-pages:
     needs: release
-    if: always() && (needs.release.result == 'success' || needs.release.result == 'skipped')
+    if: always() && !cancelled() && (needs.release.result == 'success' || needs.release.result == 'skipped')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -397,6 +397,7 @@ jobs:
 
   deploy-pages:
     needs: build-pages
+    if: always() && !cancelled() && needs.build-pages.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     concurrency:
