@@ -6,6 +6,7 @@ import { ArchiveIcon, ClaudeMark, SettingsIcon, TrashIcon, UnarchiveIcon } from 
 type SessionSidebarProps = {
   sessions: SessionSummary[]
   activeSessionId: string | null
+  confirmDeleteSessionId: string | null
   searchQuery: string
   onSearchChange: (q: string) => void
   onSelectSession: (sessionId: string) => void
@@ -18,6 +19,7 @@ type SessionSidebarProps = {
 export function SessionSidebar({
   sessions,
   activeSessionId,
+  confirmDeleteSessionId,
   searchQuery,
   onSearchChange,
   onSelectSession,
@@ -38,8 +40,12 @@ export function SessionSidebar({
   const renderSessionItem = (s: SessionSummary, isArchived: boolean) => {
     const active = s.sessionId === activeSessionId
     const archiveDisabled = !isArchived && s.status === 'running'
+    const isConfirmingDelete = confirmDeleteSessionId === s.sessionId
     return (
-      <li key={s.sessionId} className={`session-item ${active ? 'active' : ''} ${isArchived ? 'is-archived' : ''}`}>
+      <li
+        key={s.sessionId}
+        className={`session-item ${active ? 'active' : ''} ${isArchived ? 'is-archived' : ''} ${isConfirmingDelete ? 'is-confirming-delete' : ''}`}
+      >
         <button
           type="button"
           className="session-item-btn"
@@ -61,30 +67,32 @@ export function SessionSidebar({
           </div>
         </button>
         <div className="session-item-actions">
+          {!isConfirmingDelete && (
+            <button
+              type="button"
+              className="btn-inline-action"
+              disabled={archiveDisabled}
+              aria-label={isArchived ? `Unarchive session ${s.title}` : `Archive session ${s.title}`}
+              title={
+                archiveDisabled
+                  ? 'Cannot archive while running'
+                  : isArchived
+                    ? 'Restore session'
+                    : 'Archive session'
+              }
+              onClick={() => onArchiveSession(s.sessionId, !isArchived)}
+            >
+              {isArchived ? <UnarchiveIcon size={12} /> : <ArchiveIcon size={12} />}
+            </button>
+          )}
           <button
             type="button"
-            className="btn-inline-action"
-            disabled={archiveDisabled}
-            aria-label={isArchived ? `Unarchive session ${s.title}` : `Archive session ${s.title}`}
-            title={
-              archiveDisabled
-                ? 'Cannot archive while running'
-                : isArchived
-                  ? 'Restore session'
-                  : 'Archive session'
-            }
-            onClick={() => onArchiveSession(s.sessionId, !isArchived)}
-          >
-            {isArchived ? <UnarchiveIcon size={12} /> : <ArchiveIcon size={12} />}
-          </button>
-          <button
-            type="button"
-            className="btn-inline-action btn-inline-delete"
-            aria-label={`Delete session ${s.title}`}
-            title="Delete session"
+            className={isConfirmingDelete ? 'btn-inline-action btn-inline-confirm-delete' : 'btn-inline-action btn-inline-delete'}
+            aria-label={isConfirmingDelete ? `Confirm delete session ${s.title}` : `Delete session ${s.title}`}
+            title={isConfirmingDelete ? 'Click again to permanently delete' : 'Delete session'}
             onClick={() => onDeleteSession(s.sessionId)}
           >
-            <TrashIcon size={12} />
+            {isConfirmingDelete ? <span>Confirm?</span> : <TrashIcon size={12} />}
           </button>
         </div>
       </li>

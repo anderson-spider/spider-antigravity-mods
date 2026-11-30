@@ -2,7 +2,13 @@ import { useApp, useHostStyles } from '@modelcontextprotocol/ext-apps/react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ServerBridge, type ToolCallResponse } from '../bridge.ts'
 import { ReplyDeliveryTracker } from '../lib/reply-delivery.ts'
-import { applyPollEvents, extractLatestTurnResponse, stripCwdPrefix } from '../lib/timeline.ts'
+import {
+  applyPollEvents,
+  extractLatestTurnResponse,
+  shouldClearActiveAfterPollSessions,
+  shouldClearActiveAfterPollUpdate,
+  stripCwdPrefix,
+} from '../lib/timeline.ts'
 import { basenameOf } from '../lib/triggers.ts'
 import type {
   BootstrapPayload,
@@ -11,12 +17,23 @@ import type {
   PollResponse,
   SessionSnapshot,
   SessionSummary,
+  ToastAction,
   ToastMessage,
   UiPreferences,
 } from '../types.ts'
 import { ChatThread } from './ChatThread.tsx'
 import { DiagnosticsPanel } from './DiagnosticsPanel.tsx'
-import { ChevronDownIcon, FileIcon, FolderIcon, SettingsIcon, SidebarIcon, UnarchiveIcon } from './Icons.tsx'
+import {
+  ArchiveIcon,
+  ChevronDownIcon,
+  ClaudeMark,
+  FileIcon,
+  FolderIcon,
+  SettingsIcon,
+  SidebarIcon,
+  TrashIcon,
+  UnarchiveIcon,
+} from './Icons.tsx'
 import { SessionControlBar } from './SessionControlBar.tsx'
 import { SessionSidebar } from './SessionSidebar.tsx'
 
@@ -31,7 +48,7 @@ export function App() {
   const workspaceRootsRef = useRef<string[]>([])
 
   const { app, isConnected, error: connectError } = useApp({
-    appInfo: { name: 'claude-agent-ui', version: '0.5.1' },
+    appInfo: { name: 'claude-agent-ui', version: '0.6.0' },
     capabilities: {},
     onAppCreated: instance => {
       instance.ontoolresult = result => {
@@ -108,12 +125,48 @@ export function App() {
   const [busy, setBusy] = useState(false)
   const [permissionBusyId, setPermissionBusyId] = useState<string | null>(null)
   const [toasts, setToasts] = useState<ToastMessage[]>([])
+  const toastTimersRef = useRef(new Map<number, ReturnType<typeof setTimeout>>())
+  const [confirmDelete, setConfirmDelete] = useState<{ sessionId: string; surface: 'header' | 'sidebar' } | null>(null)
 
-  const pushToast = useCallback((title: string, detail?: string, tone: ToastMessage['tone'] = 'default') => {
-    const id = Date.now() + Math.random()
-    setToasts(prev => [...prev.slice(-3), { id, title, detail, tone }])
-    setTimeout(() => setToasts(prev => prev.filter(t => t.id !== id)), 3500)
+  const dismissToast = useCallback((id: number) => {
+    const timer = toastTimersRef.current.get(id)
+    if (timer) {
+      clearTimeout(timer)
+      toastTimersRef.current.delete(id)
+    }
+    setToasts(prev => prev.filter(t => t.id !== id))
   }, [])
+
+  const pushToast = useCallback(
+    (title: string, detail?: string, tone: ToastMessage['tone'] = 'default', action?: ToastAction) => {
+      const id = Date.now() + Math.random()
+      setToasts(prev => [...prev.slice(-3), { id, title, detail, tone, ...(action ? { action } : {}) }])
+      const timer = setTimeout(() => {
+        toastTimersRef.current.delete(id)
+        setToasts(prev => prev.filter(t => t.id !== id))
+      }, action ? 5000 : 3500)
+      toastTimersRef.current.set(id, timer)
+    },
+    [],
+  )
+
+  useEffect(() => {
+    if (!confirmDelete) return
+    const timer = setTimeout(() => setConfirmDelete(null), 3500)
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setConfirmDelete(null)
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => {
+      clearTimeout(timer)
+      window.removeEventListener('keydown', onKeyDown)
+    }
+  }, [confirmDelete])
+
+  const activeSessionId = activeSession?.sessionId ?? null
+  useEffect(() => {
+    setConfirmDelete(prev => (prev?.surface === 'header' && prev.sessionId !== activeSessionId ? null : prev))
+  }, [activeSessionId])
 
   const replyTrackerRef = useRef(new ReplyDeliveryTracker())
   const pendingReplyRefsRef = useRef(new Map<string, PendingChatReplyRef>())
@@ -129,11 +182,17 @@ export function App() {
   }, [activeSession])
 
   useEffect(() => {
+    const retryTimers = retryTimersRef.current
+    const toastTimers = toastTimersRef.current
     return () => {
-      for (const timer of retryTimersRef.current.values()) {
+      for (const timer of retryTimers.values()) {
         clearTimeout(timer)
       }
-      retryTimersRef.current.clear()
+      retryTimers.clear()
+      for (const timer of toastTimers.values()) {
+        clearTimeout(timer)
+      }
+      toastTimers.clear()
     }
   }, [])
 
@@ -409,8 +468,15 @@ export function App() {
         if (typeof data.catalogVersion === 'number') {
           catalogVersionRef.current = Math.max(catalogVersionRef.current, data.catalogVersion)
         }
+        let clearedByCatalog = false
         if (Array.isArray(data.sessions)) {
           setSessions(data.sessions)
+          if (shouldClearActiveAfterPollSessions(activeSessionRef.current, data.sessions)) {
+            filesPopoverRef.current?.hidePopover?.()
+            setActiveSession(null)
+            setTruncatedSessionId(null)
+            clearedByCatalog = true
+          }
         }
         if (data.pendingReplies?.length) {
           void deliverPendingReplies(data.pendingReplies)
@@ -425,7 +491,7 @@ export function App() {
             break
           }
         }
-        if (!activeId || data.sessionId !== activeId) {
+        if (!activeId || clearedByCatalog || data.sessionId !== activeId) {
           if (!Array.isArray(data.sessions) && Date.now() - startedAt < 300) {
             await new Promise(r => setTimeout(r, 250))
           }
@@ -436,11 +502,19 @@ export function App() {
           updateSessionSnapshot(data.snapshot)
         } else if (data.events.length > 0) {
           activeSeqRef.current = Math.max(activeSeqRef.current, data.latestSeq)
-          let latestUpdated: SessionSnapshot | null = null
+          const currentSnap = activeSessionRef.current
+          const latestUpdated =
+            currentSnap && currentSnap.sessionId === activeId
+              ? applyPollEvents(currentSnap, data.events, data.latestSeq)
+              : null
+          if (shouldClearActiveAfterPollUpdate(currentSnap, latestUpdated)) {
+            filesPopoverRef.current?.hidePopover?.()
+            setTruncatedSessionId(prev => (prev === activeId ? null : prev))
+          }
           setActiveSession(prev => {
             if (!prev || prev.sessionId !== activeId) return prev
-            latestUpdated = applyPollEvents(prev, data.events, data.latestSeq)
-            return latestUpdated
+            const updated = applyPollEvents(prev, data.events, data.latestSeq)
+            return shouldClearActiveAfterPollUpdate(prev, updated) ? null : updated
           })
           if (latestUpdated) {
             const snap: SessionSnapshot = latestUpdated
@@ -479,10 +553,23 @@ export function App() {
   }, [isConnected, bridge, activeId, updateSessionSnapshot, deliverPendingReplies])
 
   const selectGenRef = useRef(0)
+  const selectingSessionIdRef = useRef<string | null>(null)
+
+  const clearActivePaneIfMatching = useCallback((sessionId: string) => {
+    if (selectingSessionIdRef.current === sessionId || activeSessionRef.current?.sessionId === sessionId) {
+      selectGenRef.current++
+      selectingSessionIdRef.current = null
+      setBusy(false)
+      filesPopoverRef.current?.hidePopover?.()
+    }
+    setActiveSession(prev => (prev?.sessionId === sessionId ? null : prev))
+    setTruncatedSessionId(prev => (prev === sessionId ? null : prev))
+  }, [])
 
   const handleSelectSession = async (sessionId: string) => {
     if (!bridge) return
     const gen = ++selectGenRef.current
+    selectingSessionIdRef.current = sessionId
     setDrawerOpen(false)
     setBusy(true)
     const getRes = await bridge.callTool<{ session: SessionSnapshot }>('claude_ui_session', {
@@ -494,12 +581,14 @@ export function App() {
       setTruncatedSessionId(null)
       updateSessionSnapshot(getRes.data.session)
     } else if (!getRes.ok) {
+      selectingSessionIdRef.current = null
       setBusy(false)
       pushToast('Failed to open session', getRes.text, 'error')
       return
     }
 
     if (!getRes.data?.session || getRes.data.session.loadedInProcess || diagnostics.status !== 'ready') {
+      selectingSessionIdRef.current = null
       setBusy(false)
       return
     }
@@ -514,6 +603,7 @@ export function App() {
       sessionId,
     })
     if (gen !== selectGenRef.current) return
+    selectingSessionIdRef.current = null
     setBusy(false)
     if (loadRes.ok && loadRes.data?.session) {
       if (loadRes.data.sessions) setSessions(loadRes.data.sessions)
@@ -524,17 +614,45 @@ export function App() {
     }
   }
 
-  const handleArchiveSession = async (sessionId: string, archived: boolean) => {
+  const handleArchiveSession = async (
+    sessionId: string,
+    archived: boolean,
+    opts?: { reopenIfEmpty?: boolean },
+  ) => {
     if (!bridge) return
+    const title =
+      (activeSessionRef.current?.sessionId === sessionId ? activeSessionRef.current.title : undefined) ??
+      sessions.find(s => s.sessionId === sessionId)?.title
+    if (archived) {
+      setConfirmDelete(prev => (prev?.sessionId === sessionId ? null : prev))
+      if (selectingSessionIdRef.current === sessionId) {
+        selectGenRef.current++
+        selectingSessionIdRef.current = null
+        setBusy(false)
+      }
+    }
     const res = await bridge.callTool<{ session: SessionSnapshot; sessions: SessionSummary[] }>('claude_ui_session', {
       action: archived ? 'archive' : 'unarchive',
       sessionId,
     })
     if (res.ok && res.data) {
       if (res.data.sessions) setSessions(res.data.sessions)
-      const updated = res.data.session
-      if (updated) {
-        setActiveSession(prev => (prev?.sessionId === sessionId ? updated : prev))
+      if (archived) {
+        clearActivePaneIfMatching(sessionId)
+        pushToast('Session archived', title, 'default', {
+          label: 'Undo',
+          onClick: () => void handleArchiveSession(sessionId, false, { reopenIfEmpty: true }),
+        })
+      } else {
+        const updated = res.data.session
+        if (updated) {
+          if (activeSessionRef.current?.sessionId === sessionId) {
+            setActiveSession(updated)
+          } else if (opts?.reopenIfEmpty && activeSessionRef.current === null) {
+            setActiveSession(updated)
+          }
+        }
+        pushToast('Session restored', updated?.title ?? title, 'success')
       }
     } else if (!res.ok) {
       pushToast(archived ? 'Archive failed' : 'Restore failed', res.text, 'error')
@@ -543,14 +661,39 @@ export function App() {
 
   const handleDeleteSession = async (sessionId: string) => {
     if (!bridge) return
+    const title =
+      (activeSessionRef.current?.sessionId === sessionId ? activeSessionRef.current.title : undefined) ??
+      sessions.find(s => s.sessionId === sessionId)?.title
+    setConfirmDelete(prev => (prev?.sessionId === sessionId ? null : prev))
+    if (selectingSessionIdRef.current === sessionId) {
+      selectGenRef.current++
+      selectingSessionIdRef.current = null
+      setBusy(false)
+    }
     const res = await bridge.callTool<{ sessions: SessionSummary[] }>('claude_ui_session', {
       action: 'delete',
       sessionId,
     })
-    if (res.ok && res.data?.sessions) {
-      setSessions(res.data.sessions)
-      setActiveSession(prev => (prev?.sessionId === sessionId ? null : prev))
+    if (res.ok) {
+      if (res.data?.sessions) {
+        setSessions(res.data.sessions)
+      } else {
+        setSessions(prev => prev.filter(s => s.sessionId !== sessionId))
+      }
+      clearActivePaneIfMatching(sessionId)
+      pushToast('Session deleted', title, 'default')
+    } else {
+      pushToast('Delete failed', res.text, 'error')
     }
+  }
+
+  const requestDeleteSession = (sessionId: string, surface: 'header' | 'sidebar') => {
+    if (confirmDelete?.sessionId === sessionId && confirmDelete.surface === surface) {
+      setConfirmDelete(null)
+      void handleDeleteSession(sessionId)
+      return
+    }
+    setConfirmDelete({ sessionId, surface })
   }
 
   const handleCancel = async () => {
@@ -745,11 +888,12 @@ export function App() {
             <SessionSidebar
               sessions={sessions}
               activeSessionId={activeSession?.sessionId ?? null}
+              confirmDeleteSessionId={confirmDelete?.surface === 'sidebar' ? confirmDelete.sessionId : null}
               searchQuery={searchQuery}
               onSearchChange={setSearchQuery}
               onSelectSession={id => void handleSelectSession(id)}
               onArchiveSession={(id, archived) => void handleArchiveSession(id, archived)}
-              onDeleteSession={id => void handleDeleteSession(id)}
+              onDeleteSession={id => requestDeleteSession(id, 'sidebar')}
               onOpenSettings={() => setDiagOpen(true)}
               diagStatus={diagnostics.status}
             />
@@ -786,17 +930,6 @@ export function App() {
           </div>
 
           <div className="header-actions">
-            {activeSession?.archivedAt && (
-              <button
-                type="button"
-                className="btn btn-sm btn-ghost"
-                onClick={() => void handleArchiveSession(activeSession.sessionId, false)}
-                title="Restore archived session to active list"
-              >
-                <UnarchiveIcon size={12} />
-                <span>Restore</span>
-              </button>
-            )}
             {activeSession && activeSession.touchedFiles.length > 0 && (
               <>
                 <button
@@ -841,6 +974,53 @@ export function App() {
                     ))}
                   </ul>
                 </div>
+              </>
+            )}
+
+            {activeSession && (
+              <>
+                {activeSession.archivedAt ? (
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-ghost"
+                    onClick={() => void handleArchiveSession(activeSession.sessionId, false)}
+                    title="Restore archived session to active list"
+                  >
+                    <UnarchiveIcon size={12} />
+                    <span>Restore</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    className="btn btn-icon btn-ghost"
+                    disabled={activeSession.status === 'running'}
+                    onClick={() => void handleArchiveSession(activeSession.sessionId, true)}
+                    aria-label="Archive session"
+                    title={activeSession.status === 'running' ? 'Cannot archive while running' : 'Archive session'}
+                  >
+                    <ArchiveIcon size={13} />
+                  </button>
+                )}
+                {(() => {
+                  const headerDeleteArmed =
+                    confirmDelete?.surface === 'header' && confirmDelete.sessionId === activeSession.sessionId
+                  return (
+                    <button
+                      type="button"
+                      className={headerDeleteArmed ? 'btn btn-sm btn-danger' : 'btn btn-icon btn-ghost btn-header-delete'}
+                      onClick={() => requestDeleteSession(activeSession.sessionId, 'header')}
+                      aria-label={
+                        headerDeleteArmed
+                          ? `Confirm delete session ${activeSession.title}`
+                          : `Delete session ${activeSession.title}`
+                      }
+                      title={headerDeleteArmed ? 'Click again to permanently delete' : 'Delete session'}
+                    >
+                      <TrashIcon size={headerDeleteArmed ? 12 : 13} />
+                      {headerDeleteArmed && <span>Confirm?</span>}
+                    </button>
+                  )
+                })()}
               </>
             )}
 
@@ -934,7 +1114,7 @@ export function App() {
               onSendToHostChat={() => void handleSendToHostChat()}
             />
           </>
-        ) : (
+        ) : sessions.length === 0 ? (
           <div className="welcome-empty">
             <h2>Claude Code Monitor</h2>
             <p>
@@ -948,6 +1128,37 @@ export function App() {
               </button>
             </div>
           </div>
+        ) : (
+          (() => {
+            const activeCount = sessions.filter(s => !s.archivedAt).length
+            const archivedCount = sessions.length - activeCount
+            return (
+              <div className="welcome-empty empty-cleared">
+                <span className="empty-state-mark">
+                  <ClaudeMark size={16} />
+                </span>
+                <h2>No session selected</h2>
+                <p>
+                  {activeCount > 0
+                    ? 'Select a session from the sidebar to inspect its activity.'
+                    : 'All sessions are archived. Open the Archived section in the sidebar to inspect or restore one.'}
+                </p>
+                <div className="empty-state-counts mono">
+                  {activeCount > 0
+                    ? `${activeCount} active${archivedCount > 0 ? ` · ${archivedCount} archived` : ''}`
+                    : `${archivedCount} archived`}
+                </div>
+                {narrow && (
+                  <div className="welcome-actions">
+                    <button type="button" className="btn" onClick={() => setDrawerOpen(true)}>
+                      <SidebarIcon size={14} />
+                      <span>Open Sessions</span>
+                    </button>
+                  </div>
+                )}
+              </div>
+            )
+          })()
         )}
       </main>
 
@@ -964,8 +1175,22 @@ export function App() {
         <div className="toast-stack" role="status" aria-live="polite">
           {toasts.map(t => (
             <div key={t.id} className={`toast toast-${t.tone}`}>
-              <div className="toast-title">{t.title}</div>
-              {t.detail && <div className="toast-detail truncate mono">{t.detail}</div>}
+              <div className="toast-content">
+                <div className="toast-title">{t.title}</div>
+                {t.detail && <div className="toast-detail truncate mono">{t.detail}</div>}
+              </div>
+              {t.action && (
+                <button
+                  type="button"
+                  className="btn btn-sm btn-ghost toast-action"
+                  onClick={() => {
+                    dismissToast(t.id)
+                    t.action?.onClick()
+                  }}
+                >
+                  {t.action.label}
+                </button>
+              )}
             </div>
           ))}
         </div>

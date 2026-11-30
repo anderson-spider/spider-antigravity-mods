@@ -971,7 +971,7 @@ export class SessionManager {
         'initialize',
         {
           protocolVersion: 1,
-          clientInfo: { name: 'antigravity-claude-agent', version: '0.5.1' },
+          clientInfo: { name: 'antigravity-claude-agent', version: '0.6.0' },
           clientCapabilities: {},
         },
         { timeoutMs: initTimeoutMs },
@@ -1453,6 +1453,7 @@ export class SessionManager {
     if (session.status === 'running') {
       throw new Error('Cannot archive a session while a turn is in progress.')
     }
+    if (this.focusSessionId === sessionId) this.focusSessionId = undefined
     if (!session.archivedAt) {
       session.archivedAt = nowIso()
       this.emitMeta(session)
@@ -1883,10 +1884,11 @@ export class SessionManager {
     const catalogUpdate = () => {
       const changed = afterCatalogVersion !== undefined && afterCatalogVersion < this.catalogVersion
       if (!changed) return {}
+      const focused = this.focusSessionId !== undefined ? this.sessions.get(this.focusSessionId) : undefined
       const focusValid =
-        this.focusSessionId !== undefined &&
-        this.focusCatalogVersion > afterCatalogVersion &&
-        this.sessions.has(this.focusSessionId)
+        focused !== undefined &&
+        !focused.archivedAt &&
+        this.focusCatalogVersion > afterCatalogVersion
       return {
         sessions: this.sortedSessions().map(s => this.summaryOf(s)),
         ...(focusValid ? { focusSessionId: this.focusSessionId } : {}),
