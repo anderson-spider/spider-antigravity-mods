@@ -32,12 +32,12 @@ Ship a plugin change in `spider-antigravity-mods` from a feature branch or workt
    - Done when `main` fast-forwards to the merged commit SHA.
 
 5. **Tag and trigger the release workflow**:
-   - From the synced `main` checkout, tag the release `<name>-v<X.Y.Z>` matching `plugins/<name>/plugin.json` and push the tag:
+   - From the synced `main` checkout, tag the release `<name>-v<X.Y.Z>` matching `plugins/<name>/plugin.json` and push the tag (push tags individually or at most 3 per `git push`, since GitHub Actions ignores `on: push` workflow triggers when more than 3 tags are pushed at once):
      ```bash
      git -C <main-worktree-path> tag <name>-v<X.Y.Z>
      git -C <main-worktree-path> push origin <name>-v<X.Y.Z>
      ```
-   - Pushing `<name>-v<X.Y.Z>` triggers `.github/workflows/release.yml` to verify, package `<name>-<X.Y.Z>.zip` + `.sha256`, attest build provenance, publish the GitHub Release, and rebuild `marketplace.json` / `updates.json` on GitHub Pages.
+   - Pushing `<name>-v<X.Y.Z>` triggers `.github/workflows/release.yml` to verify, package `<name>-<X.Y.Z>.zip` + `.sha256`, attest build provenance, publish the GitHub Release, and rebuild `marketplace.json` / `updates.json` on GitHub Pages (or trigger `gh workflow run release.yml --ref main -f plugin=<name>` if multiple tags were pushed together).
    - Wait for the release workflow run to succeed (`gh run list --workflow release.yml --limit 5` then `gh run watch <run-id> --exit-status`).
 
 6. **Update the installed plugin in Antigravity**:
