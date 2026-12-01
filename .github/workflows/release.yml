@@ -3,7 +3,6 @@ name: Release
 on:
   push:
     tags:
-      - 'batch-tools-v*'
       - 'claude-agent-v*'
       - 'gitlab-v*'
       - 'usage-monitor-v*'

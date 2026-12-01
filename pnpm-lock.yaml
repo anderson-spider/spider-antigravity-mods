@@ -182,8 +182,6 @@ importers:
         specifier: ^7.0.2
         version: 7.0.2
 
-  plugins/batch-tools: {}
-
   plugins/claude-agent:
     devDependencies:
       '@modelcontextprotocol/ext-apps':
