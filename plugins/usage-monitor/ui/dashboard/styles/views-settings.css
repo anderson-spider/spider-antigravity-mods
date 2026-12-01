@@ -13,7 +13,10 @@
   min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
+  gap: var(--space-3);
+  max-inline-size: 920px;
+  width: 100%;
+  margin-inline: auto;
   overflow: hidden;
 }
 
@@ -21,8 +24,8 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 3px 4px;
-  background: var(--surface-panel);
+  padding: 2px;
+  background: var(--surface-subtle);
   border: 1px solid var(--border-hairline);
   border-radius: var(--radius-sm);
   flex-shrink: 0;
@@ -34,7 +37,10 @@
   grid-auto-flow: column;
   grid-auto-columns: minmax(0, 1fr);
   align-self: stretch;
-  gap: 3px;
+  gap: 2px;
+  border: none;
+  background: transparent;
+  padding: 0;
 }
 
 .settings-subnav-bar .seg-btn {
@@ -49,9 +55,9 @@
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   align-items: center;
-  padding: 3px;
+  padding: 2px;
   gap: 0;
-  background: var(--surface-panel);
+  background: var(--surface-subtle);
   border: 1px solid var(--border-hairline);
   border-radius: var(--radius-sm);
   flex-shrink: 0;
@@ -60,13 +66,14 @@
 
 .thirdnav-glider {
   position: absolute;
-  top: 3px;
-  bottom: 3px;
-  left: 3px;
-  width: calc((100% - 6px) / 3);
-  background: var(--accent-primary-soft);
-  border: 1px solid var(--accent-primary-border);
+  top: 2px;
+  bottom: 2px;
+  left: 2px;
+  width: calc((100% - 4px) / 3);
+  background: var(--surface-bg);
+  border: 1px solid var(--border-hairline);
   border-radius: var(--radius-xs);
+  box-shadow: 0 1px 2px rgb(15 23 42 / 0.1);
   transform: translate3d(calc(var(--active-third-index, 0) * 100%), 0, 0);
   transition: transform var(--dur-fast) var(--ease-fast);
   pointer-events: none;
@@ -119,6 +126,7 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
+  width: 100%;
   padding-bottom: 2px;
 }
 
@@ -221,6 +229,11 @@
   gap: var(--space-2);
   padding: var(--space-3) var(--space-4);
   min-height: 36px;
+  transition: background-color var(--dur-instant) var(--ease-fast);
+}
+
+.collapsible-header-row:hover {
+  background: var(--bg-hover);
 }
 
 .collapsible-trigger {

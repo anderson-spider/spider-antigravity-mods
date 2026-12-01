@@ -47,12 +47,25 @@
   font-size: var(--fs-base-sm);
 }
 
+.panel:has(> .steps-panel-header) {
+  gap: 0;
+  padding-bottom: 0;
+}
+
+.panel:has(> .steps-panel-header) > .steps-panel-header:first-child {
+  margin-bottom: 0;
+}
+
+.panel:has(> .steps-panel-header) > .table-scroll-host {
+  border-top: none;
+}
+
 .data-table th,
 .data-table td {
-  padding: calc(5px * var(--ui-font-scale, 1)) calc(4px * var(--ui-font-scale, 1));
+  padding: calc(6px * var(--ui-font-scale, 1)) calc(6px * var(--ui-font-scale, 1));
   text-align: left;
   font-size: var(--fs-base-sm);
-  border-bottom: 1px solid var(--border-hairline);
+  border-bottom: 1px solid var(--border-subtle);
   white-space: nowrap;
 }
 
@@ -74,11 +87,15 @@
 
 .data-table th {
   position: sticky;
-  top: 0;
+  inset-block-start: 0;
   z-index: 2;
-  background: var(--surface-panel);
+  background: var(--surface-header-band);
   color: var(--text-secondary);
+  font-size: var(--fs-xs);
   font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  border-bottom: 1px solid var(--border-hairline);
 }
 
 .data-table tbody tr:not(.step-vspacer):not(.step-vsizer):hover {
@@ -178,26 +195,28 @@
 
 .steps-inline-scope-select .select-trigger,
 .steps-inline-model-select .select-trigger {
-  min-height: calc(25px * var(--ui-font-scale, 1));
+  min-height: calc(26px * var(--ui-font-scale, 1));
   height: auto;
-  padding: 2px 10px;
+  padding: 2px 9px;
   gap: 6px;
   min-width: 0;
   overflow: hidden;
   font-size: var(--fs-md);
-  border: none;
-  border-radius: var(--radius-pill);
-  background: color-mix(in srgb, var(--text-primary) 7.5%, var(--surface-panel));
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-xs);
+  background: var(--surface-panel);
 }
 
 .steps-inline-scope-select .select-trigger:hover,
 .steps-inline-model-select .select-trigger:hover {
-  background: color-mix(in srgb, var(--text-primary) 11.5%, var(--surface-panel));
+  border-color: var(--border-strong);
+  background: var(--bg-hover);
 }
 
 .steps-inline-scope-select.is-open .select-trigger,
 .steps-inline-model-select.is-open .select-trigger {
-  background: color-mix(in srgb, var(--text-primary) 14%, var(--surface-panel));
+  border-color: var(--ring-primary);
+  background: var(--surface-bg);
 }
 
 /* --- 2.5 极简对话轮次导轨与起点圆点 (Minimalist Turn Rail & Prompt Preview) --- */
@@ -648,22 +667,24 @@
 .sstep-fit-model-select .select-trigger {
   min-height: calc(24px * var(--ui-font-scale, 1));
   height: auto;
-  padding: 2px 10px;
+  padding: 2px 9px;
   gap: 6px;
   min-width: 0;
   overflow: hidden;
   font-size: var(--fs-sm);
-  border: none;
-  border-radius: var(--radius-pill);
-  background: color-mix(in srgb, var(--text-primary) 7.5%, var(--surface-panel));
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-xs);
+  background: var(--surface-panel);
 }
 
 .sstep-fit-model-select .select-trigger:hover {
-  background: color-mix(in srgb, var(--text-primary) 11.5%, var(--surface-panel));
+  border-color: var(--border-strong);
+  background: var(--bg-hover);
 }
 
 .sstep-fit-model-select.is-open .select-trigger {
-  background: color-mix(in srgb, var(--text-primary) 14%, var(--surface-panel));
+  border-color: var(--ring-primary);
+  background: var(--surface-bg);
 }
 
 .sstep-chart-wrap {

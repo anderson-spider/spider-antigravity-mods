@@ -9,6 +9,33 @@
  */
 
 /* --- 1. 消费概览顶栏与 3+3 组合指标矩阵 (Consumption Overview Matrix) --- */
+.cons-panels-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+  padding-bottom: var(--space-3);
+  max-inline-size: 1320px;
+  width: 100%;
+  margin-inline: auto;
+}
+
+@container stage (min-width: 760px) {
+  .cons-panels-layout {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+    gap: var(--space-4);
+  }
+
+  .cons-panels-layout > .panel {
+    grid-column: 1 / -1;
+  }
+
+  .cons-panels-layout > .cons-models-panel,
+  .cons-panels-layout > .cons-sources-panel {
+    grid-column: span 1;
+  }
+}
+
 .cons-overview-head {
   flex-wrap: wrap;
   gap: 6px;
@@ -117,6 +144,7 @@
 }
 
 .cons-hero-num {
+  font-family: var(--font-mono);
   font-size: var(--fs-hero);
   font-weight: 700;
   color: var(--text-primary);
@@ -124,6 +152,7 @@
 }
 
 .cons-hero-cost {
+  font-family: var(--font-mono);
   font-size: var(--fs-hero);
   font-weight: 700;
   color: var(--accent-primary);
@@ -131,6 +160,7 @@
 }
 
 .cons-hero-cache {
+  font-family: var(--font-mono);
   font-size: var(--fs-hero);
   font-weight: 700;
   color: var(--ctx-cached);
@@ -159,6 +189,7 @@
 }
 
 .cons-mid-num {
+  font-family: var(--font-mono);
   font-size: var(--fs-lg);
   font-weight: 700;
   line-height: 1.25;
@@ -224,13 +255,13 @@
   justify-content: center;
   min-height: calc(20px * var(--ui-font-scale, 1));
   line-height: 1.2;
-  padding: 1px 6px;
-  font-size: var(--fs-base);
+  padding: 1px 7px;
+  font-size: var(--fs-xs);
   font-weight: 600;
   color: var(--metric-ok);
-  background: color-mix(in srgb, var(--metric-ok) 11%, transparent);
-  border: none;
-  border-radius: var(--radius-xs);
+  background: color-mix(in srgb, var(--metric-ok) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--metric-ok) 32%, transparent);
+  border-radius: var(--radius-pill);
   box-sizing: border-box;
 }
 

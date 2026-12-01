@@ -18,6 +18,7 @@
   background: var(--surface-panel);
   border: 1px solid var(--border-hairline);
   border-radius: var(--radius-sm);
+  overflow: clip;
 }
 
 .panel-header {
@@ -27,12 +28,20 @@
   gap: var(--space-2);
 }
 
+.panel > .panel-header:first-child {
+  margin: calc(-1 * var(--space-4)) calc(-1 * var(--space-5)) 0;
+  padding: 9px var(--space-5);
+  border-bottom: 1px solid var(--border-hairline);
+  background: var(--surface-header-band);
+}
+
 .panel-title {
   display: inline-flex;
   align-items: center;
   gap: 6px;
   font-size: var(--fs-base);
   font-weight: 600;
+  letter-spacing: -0.01em;
   color: var(--text-primary);
   flex: 1;
   min-width: 0;
@@ -165,9 +174,18 @@
   gap: 7px;
   padding: 10px 12px;
   border: 1px solid var(--border-hairline);
-  border-radius: var(--radius-xs);
+  border-radius: var(--radius-sm);
   background: var(--surface-panel);
+  box-shadow: inset 3px 0 0 var(--accent-primary);
   min-width: 0;
+}
+
+.live-task-card.is-waiting {
+  box-shadow: inset 3px 0 0 var(--metric-warn);
+}
+
+.live-task-card.is-compacting {
+  box-shadow: inset 3px 0 0 var(--ctx-checkpoint);
 }
 
 .live-task-header {
@@ -410,17 +428,17 @@
   grid-template-columns: repeat(var(--matrix-cols, 4), minmax(0, 1fr));
   flex-shrink: 0;
   border: 1px solid var(--border-hairline);
-  border-radius: var(--radius-xs);
-  background: var(--border-hairline);
+  border-radius: var(--radius-sm);
+  background: var(--border-subtle);
   gap: 1px;
-  overflow: hidden;
+  overflow: clip;
 }
 
 .matrix-cell {
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  padding: 7px 9px;
+  gap: 3px;
+  padding: 10px 12px;
   background: var(--surface-panel);
   min-width: 0;
 }
@@ -429,13 +447,16 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  font-size: var(--fs-md);
+  font-size: var(--fs-xs);
+  font-weight: 500;
   color: var(--text-secondary);
 }
 
 .cell-value {
+  font-family: var(--font-mono);
   font-size: var(--fs-lg);
   font-weight: 700;
+  letter-spacing: -0.02em;
   color: var(--text-primary);
   white-space: nowrap;
   overflow: hidden;
@@ -476,8 +497,8 @@
 }
 
 .cell-sub {
-  font-size: var(--fs-sm);
-  color: var(--text-secondary);
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -840,6 +861,33 @@
   }
 }
 
+@container stage (max-width: 440px) {
+  .telemetry-matrix:not([data-cols="1"]):not([data-cols="2"]) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@container stage (min-width: 740px) {
+  .overview-modules-host:not(.is-preview) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+    gap: var(--space-4);
+    max-inline-size: 1320px;
+    width: 100%;
+    margin-inline: auto;
+  }
+
+  .overview-modules-host:not(.is-preview) > * {
+    grid-column: 1 / -1;
+  }
+
+  .overview-modules-host:not(.is-preview):has(> .context-window-panel):has(> .quota-pools-panel) > .context-window-panel,
+  .overview-modules-host:not(.is-preview):has(> .context-window-panel):has(> .quota-pools-panel) > .quota-pools-panel {
+    grid-column: span 1;
+  }
+}
+
 /* --- 7. Session Health Diagnostics Widget (.health-panel) --- */
 .health-panel {
   container-type: inline-size;
@@ -1145,5 +1193,19 @@
     flex-direction: column;
     align-items: flex-start;
     gap: 2px;
+  }
+}
+
+@container (min-width: 620px) {
+  .health-panel .health-body {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-4);
+  }
+
+  .health-panel .health-collapse-banner,
+  .health-panel .health-hygiene-section,
+  .health-panel .health-findings-list {
+    grid-column: 1 / -1;
   }
 }

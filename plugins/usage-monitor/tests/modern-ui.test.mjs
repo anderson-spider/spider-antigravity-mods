@@ -1544,3 +1544,63 @@ test('setHostLocaleHint drives auto locale and App subscribes to window.mcpBridg
     'Explicit conversationId triggers conversation switch fetch'
   );
 });
+
+test('suite visual alignment: color-scheme meta, container-query 2-col grids, underline tab bar, Home/End keys, reduced-motion gating, and health-card styles', async (t) => {
+  const prevDoc = globalThis.document;
+  const { document } = createMockDom();
+  globalThis.document = document;
+  const { TopLongPillNav } = await import('../ui/dashboard/components/ui/TopLongPillNav.js');
+
+  let nav = null;
+  t.after(() => {
+    nav?.destroy();
+    globalThis.document = prevDoc;
+  });
+
+  // 1. HTML color-scheme meta tag declared in build-mcp-app.mjs
+  const buildScript = fs.readFileSync(new URL('../mcp/build-mcp-app.mjs', import.meta.url), 'utf8');
+  assert.match(buildScript, /<meta name="color-scheme" content="light dark">/);
+
+  // 2. Suite dashboard CSS layout & accessibility invariants
+  const builtStyles = readAllDashboardCss();
+  assert.match(builtStyles, /container-name:\s*stage;/);
+  assert.match(
+    builtStyles,
+    /@container stage \(min-width:\s*740px\)\s*\{[\s\S]*?\.overview-modules-host:not\(\.is-preview\)[\s\S]*?\.context-window-panel[\s\S]*?\.quota-pools-panel/
+  );
+  assert.match(
+    builtStyles,
+    /@container stage \(min-width:\s*760px\)\s*\{[\s\S]*?\.cons-panels-layout[\s\S]*?\.cons-models-panel[\s\S]*?\.cons-sources-panel/
+  );
+  assert.match(builtStyles, /\.pill-glider\s*\{[^}]*border-block-end:\s*2px solid var\(--accent-primary\);/);
+  assert.match(builtStyles, /\.panel\s*>\s*\.panel-header:first-child\s*\{[^}]*var\(--surface-header-band\)/);
+  assert.match(builtStyles, /@media \(prefers-reduced-motion: no-preference\)/);
+
+  // 3. TopLongPillNav Home/End keyboard navigation alongside ArrowLeft/ArrowRight
+  const changes = [];
+  nav = TopLongPillNav({
+    modelValue: 'overview',
+    items: [
+      { value: 'overview', label: 'Overview' },
+      { value: 'consumption', label: 'Usage' },
+      { value: 'steps', label: 'Steps' },
+      { value: 'settings', label: 'Settings' },
+    ],
+    onUpdateModelValue: (v) => changes.push(v),
+  });
+  document.body.appendChild(nav.el);
+  const firstTab = nav.refs.tabButtons.get('overview').btn;
+  const lastTab = nav.refs.tabButtons.get('settings').btn;
+  firstTab.dispatchEvent({ type: 'keydown', key: 'End', preventDefault() {} });
+  nav.setProps({ modelValue: 'settings' });
+  lastTab.dispatchEvent({ type: 'keydown', key: 'Home', preventDefault() {} });
+  assert.deepEqual(changes, ['settings', 'overview']);
+
+  // 4. Health card CSS container queries, color-scheme, and scrollbar fallbacks
+  const hcCss = fs.readFileSync(new URL('../ui/health-card/styles.css', import.meta.url), 'utf8');
+  assert.match(hcCss, /color-scheme:\s*light dark;/);
+  assert.match(hcCss, /container-type:\s*inline-size;/);
+  assert.match(hcCss, /container-name:\s*healthcard;/);
+  assert.match(hcCss, /scrollbar-width:\s*thin;/);
+  assert.match(hcCss, /@supports not \(scrollbar-color:\s*auto\)/);
+});

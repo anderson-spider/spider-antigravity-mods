@@ -1,5 +1,16 @@
 # Changelog
 
+## 2.2.0 - 2026-12-01
+
+### Changed
+
+- **Suite-Aligned Visual & Layout Redesign (`ui/dashboard/`, `ui/health-card/`, `mcp/build-mcp-app.mjs`):** Evolved the dashboard and inline health card to match the native `spider-antigravity-mods` console identity used by `gitlab` and `claude-agent` while preserving GPL-3.0 upstream attribution, dual-surface scoping (`global` vs `aux_pane`), theme accents, and font scaling:
+  - Added `<meta name="color-scheme" content="light dark">` to generated MCP App HTML shells and aligned HostContext surface/border/text/semantic fallback tokens (`#ffffff`/`#f6f7f9`/`#2563eb` light, `#111215`/`#181a1f`/`#60a5fa` dark).
+  - Replaced the narrow centered frame and capsule pill bar with a full-bleed edge-to-edge workspace shell, a 40px `.session-header`, and a full-bleed 38px underline tab bar with `Home`/`End` keyboard navigation.
+  - Added container-query responsive 2-column grids on wide viewports for **Overview** (`Context Window` + `Available Quotas` side by side, plus 2-column `Session Health` body), **Usage** (`Top Models` + `Client Sources` side by side), and keyboard-scrollable **Steps** tables alongside hairline-bordered card header bands and `prefers-reduced-motion` gating.
+  - Aligned `ui/health-card/styles.css` with suite HostContext tokens, container-query KPI wrapping (`container-name: healthcard`), and thin scrollbar styling.
+- **Upstream Credits & GPL-3.0 Attribution (`LICENSE`, `README.md`, `ui/dashboard/views/settings/SettingsOtherTab.js`):** Add explicit upstream attribution and modification notices for `yuhuan-dev/antigravity-usage-monitor` (`GPL-3.0-only`, per GPL-3.0 Section 5) alongside `INK-Q/agy-fast` across the plugin `LICENSE`, plugin/root `README.md`, the **Settings > Other** tab (**About & Credits**), and the GitHub Pages catalog site.
+
 ## 2.1.1 - 2026-12-01
 
 ### Fixed

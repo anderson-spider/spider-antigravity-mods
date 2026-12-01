@@ -98,8 +98,16 @@ pnpm --filter usage-monitor typecheck
 agy plugin validate --strict plugins/usage-monitor
 ```
 
+## Credits & Upstream
+
+This plugin is a modified adaptation of [`yuhuan-dev/antigravity-usage-monitor`](https://github.com/yuhuan-dev/antigravity-usage-monitor) (Copyright © 2026 `yuhuan-dev`, licensed under `GPL-3.0-only`), which provides the foundation for local telemetry scanning, SQLite/protobuf decoding, usage aggregation, quota/step analytics, and the dashboard architecture.
+
+Key modifications introduced in this fork (November–December 2026):
+- Migrated to a pure offline Antigravity MCP App (`global` left sidebar, current-session-scoped `aux_pane` right side pane, and inline chat card) with bounded gzip/chunked stdio transport and zero host binary patches, CDP injection, or OAuth logic.
+- Added **Session Health** diagnostics (prompt cache-miss attribution, sustained cache collapse detection, LLM vs. tool active time, effective TPS, and context hygiene), with cache-miss and active-time heuristics adapted from [`INK-Q/agy-fast`](https://github.com/INK-Q/agy-fast) (`src/benchmark-core.ts`, MIT License).
+- Added 5-hour and weekly **Quota Pace** burn-rate markers, bilingual `en-US` / `pt-BR` localization, and read-only WAL/auto-follow hardening.
+- Redesigned the dashboard and inline health card visual layout (`v2.2.0`), including a full-bleed suite console shell, underline navigation bar, container-query multi-column grids, and aligned HostContext theming, to unify the UX with the other plugins in this repository while keeping GPL-3.0 attribution intact.
+
 ## License
 
-Licensed under the [GNU General Public License v3.0](./LICENSE).
-
-Prompt cache-miss attribution and active-time heuristics in `backend/session-health.mjs` are adapted from [`INK-Q/agy-fast`](https://github.com/INK-Q/agy-fast) (`src/benchmark-core.ts`), licensed under the MIT License.
+Licensed under the [GNU General Public License v3.0 only (GPL-3.0-only)](./LICENSE).

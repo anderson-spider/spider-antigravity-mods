@@ -6,28 +6,33 @@
 
 :root,
 :host {
+  color-scheme: light dark;
   /* Cross-Platform Typography Stacks (macOS SF Pro / SF Mono + Windows / Linux Fallbacks) */
   --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", Roboto, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Monaco, "Cascadia Mono", Consolas, monospace;
 
-  /* Architectural Geometry: Only Top Nav uses --radius-pill */
+  /* Suite Geometry (aligned with GitLab & Claude Agent MCP Apps) */
   --radius-pill: 999px;
-  --radius-sm: 4px;
-  --radius-xs: 2px;
+  --radius-sm: 8px;
+  --radius-xs: 6px;
 
-  /* Host-Bridged Surfaces (Antigravity 2.0 + Antigravity IDE --vscode-* + safe fallback) */
-  --surface-bg: var(--background, var(--vscode-sideBar-background, var(--vscode-editor-background, hsl(0 0% 100%))));
+  /* Host-Bridged Surfaces (Antigravity 2.0 + Antigravity IDE --vscode-* + suite fallbacks) */
+  --surface-bg: var(--background, var(--vscode-sideBar-background, var(--vscode-editor-background, #ffffff)));
   --surface-panel: var(
     --card,
     var(
       --background,
-      var(--vscode-editorWidget-background, var(--vscode-sideBar-background, var(--vscode-editor-background, hsl(0 0% 100%))))
+      var(--vscode-editorWidget-background, var(--vscode-sideBar-background, var(--vscode-editor-background, #f6f7f9)))
     )
   );
-  --surface-subtle: color-mix(in srgb, var(--surface-panel) 97%, var(--text-primary) 3%);
+  --surface-tertiary: var(--color-background-tertiary, color-mix(in srgb, var(--surface-panel) 94%, var(--text-primary) 6%));
+  --surface-subtle: var(--surface-tertiary);
+  --surface-header-band: color-mix(in srgb, var(--surface-subtle) 68%, var(--surface-panel));
   --surface-track: color-mix(in srgb, var(--border-hairline) 42%, var(--surface-panel));
-  --surface-hover: color-mix(in srgb, var(--accent-primary) 6%, var(--surface-panel));
-  --surface-active: color-mix(in srgb, var(--accent-primary) 12%, var(--surface-panel));
+  --surface-hover: color-mix(in srgb, var(--text-primary) 4.5%, transparent);
+  --bg-hover: var(--surface-hover);
+  --surface-active: color-mix(in srgb, var(--accent-primary) 11%, var(--surface-panel));
+  --bg-selected: var(--surface-active);
 
   /* Crisp 1px Hairline Borders */
   --border-hairline: color-mix(
@@ -44,7 +49,9 @@
     ) 82%,
     var(--surface-panel)
   );
-  --border-strong: color-mix(in srgb, var(--border-hairline) 72%, var(--text-primary) 28%);
+  --border-subtle: color-mix(in srgb, var(--border-hairline) 70%, transparent);
+  --border-secondary-host: var(--color-border-secondary, #d4d4d8);
+  --border-strong: var(--border-secondary-host, color-mix(in srgb, var(--border-hairline) 72%, var(--text-primary) 28%));
 
   /* Typography Hierarchy & Scalable Font Tokens */
   --fs-2xs: calc(10.5px * var(--ui-font-scale, 1));
@@ -57,35 +64,37 @@
   --fs-lg: calc(15px * var(--ui-font-scale, 1));
   --fs-hero: calc(18px * var(--ui-font-scale, 1));
 
-  --text-primary: var(--foreground, var(--vscode-foreground, var(--vscode-editor-foreground, hsl(215 22% 15%))));
-  --text-secondary: var(--muted-foreground, var(--vscode-descriptionForeground, hsl(215 12% 44%)));
-  --text-muted: color-mix(in srgb, var(--text-secondary) 74%, var(--surface-panel) 26%);
-  --text-inverse: var(--user-accent-contrast, var(--surface-panel));
+  --text-primary: var(--foreground, var(--vscode-foreground, var(--vscode-editor-foreground, #18181b)));
+  --text-secondary: var(--muted-foreground, var(--vscode-descriptionForeground, #52525b));
+  --text-muted: var(--tertiary-foreground, color-mix(in srgb, var(--text-secondary) 74%, var(--surface-panel) 26%));
+  --text-inverse: var(--user-accent-contrast, var(--color-text-inverse, #fafafa));
 
   /* Semantic Telemetry Accents */
   --accent-primary: var(
     --user-accent-primary,
     var(
       --primary,
-      var(--vscode-textLink-foreground, var(--vscode-button-background, hsl(217 82% 51%)))
+      var(--vscode-textLink-foreground, var(--vscode-button-background, #2563eb))
     )
   );
+  --ring-primary: var(--color-ring-primary, var(--accent-primary));
+  accent-color: var(--accent-primary);
   --accent-primary-soft: color-mix(in srgb, var(--accent-primary) 13%, transparent);
   --accent-primary-border: color-mix(in srgb, var(--accent-primary) 38%, var(--border-hairline));
 
   --metric-speed: hsl(14 76% 52%);
   --metric-speed-soft: color-mix(in srgb, var(--metric-speed) 14%, transparent);
 
-  --metric-ok: hsl(145 64% 41%);
+  --metric-ok: var(--color-text-success, #16a34a);
   --metric-ok-soft: color-mix(in srgb, var(--metric-ok) 14%, transparent);
 
-  --metric-info: hsl(197 82% 46%);
+  --metric-info: var(--color-text-info, #2563eb);
   --metric-info-soft: color-mix(in srgb, var(--metric-info) 14%, transparent);
 
-  --metric-warn: hsl(35 88% 47%);
+  --metric-warn: var(--color-text-warning, #d97706);
   --metric-warn-soft: color-mix(in srgb, var(--metric-warn) 15%, transparent);
 
-  --metric-danger: hsl(4 78% 55%);
+  --metric-danger: var(--color-text-danger, #dc2626);
   --metric-danger-soft: color-mix(in srgb, var(--metric-danger) 14%, transparent);
 
   /* Context Window 10-Channel Palette */
@@ -126,6 +135,15 @@
 :root[data-color-scheme="dark"],
 :host([data-color-scheme="dark"]),
 [data-color-scheme="dark"] {
+  color-scheme: dark;
+  --surface-tertiary: var(--color-background-tertiary, #22252c);
+  --border-secondary-host: var(--color-border-secondary, #383d4a);
+  --tertiary-foreground: var(--color-text-tertiary, #737887);
+  --metric-ok: var(--color-text-success, #4ade80);
+  --metric-info: var(--color-text-info, #60a5fa);
+  --metric-warn: var(--color-text-warning, #fbbf24);
+  --metric-danger: var(--color-text-danger, #f87171);
+
   --ctx-assistant: hsl(216 30% 58%);
   --ctx-tool-results: hsl(168 72% 54%);
   --ctx-user-input: hsl(258 86% 73%);
@@ -181,30 +199,47 @@
 @media (prefers-color-scheme: dark) {
   html[data-standalone="true"] {
     color-scheme: dark;
-    --background: hsl(222 18% 10%);
-    --card: hsl(222 16% 13%);
-    --border: hsl(220 14% 21%);
-    --foreground: hsl(214 24% 92%);
-    --muted-foreground: hsl(215 14% 63%);
-    --primary: hsl(217 86% 61%);
+    --background: #111215;
+    --card: #181a1f;
+    --surface-tertiary: #22252c;
+    --border: #272a33;
+    --border-secondary-host: #383d4a;
+    --foreground: #f4f4f6;
+    --muted-foreground: #a1a6b2;
+    --tertiary-foreground: #737887;
+    --primary: #60a5fa;
+    --metric-ok: #4ade80;
+    --metric-info: #60a5fa;
+    --metric-warn: #fbbf24;
+    --metric-danger: #f87171;
   }
 }
 
 html[data-mcp-app="true"] {
-  --background: var(--color-background-primary, hsl(0 0% 100%));
-  --card: var(--color-background-secondary, var(--color-background-primary, hsl(0 0% 100%)));
-  --border: var(--color-border-primary, color-mix(in srgb, var(--foreground) 18%, var(--background)));
-  --foreground: var(--color-text-primary, hsl(215 22% 15%));
-  --muted-foreground: var(--color-text-secondary, hsl(215 12% 44%));
-  --primary: var(--color-ring-primary, var(--color-text-info, hsl(217 82% 51%)));
+  --background: var(--color-background-primary, #ffffff);
+  --card: var(--color-background-secondary, var(--color-background-primary, #f6f7f9));
+  --surface-tertiary: var(--color-background-tertiary, #eceef2);
+  --border: var(--color-border-primary, #e4e4e7);
+  --border-secondary-host: var(--color-border-secondary, #d4d4d8);
+  --foreground: var(--color-text-primary, #18181b);
+  --muted-foreground: var(--color-text-secondary, #52525b);
+  --tertiary-foreground: var(--color-text-tertiary, #71717a);
+  --primary: var(--color-ring-primary, var(--color-text-info, #2563eb));
 }
 
 html[data-mcp-app="true"][data-theme="dark"] {
   color-scheme: dark;
-  --background: var(--color-background-primary, hsl(222 18% 10%));
-  --card: var(--color-background-secondary, var(--color-background-primary, hsl(222 16% 13%)));
-  --border: var(--color-border-primary, hsl(220 14% 21%));
-  --foreground: var(--color-text-primary, hsl(214 24% 92%));
-  --muted-foreground: var(--color-text-secondary, hsl(215 14% 63%));
-  --primary: var(--color-ring-primary, var(--color-text-info, hsl(217 86% 61%)));
+  --background: var(--color-background-primary, #111215);
+  --card: var(--color-background-secondary, var(--color-background-primary, #181a1f));
+  --surface-tertiary: var(--color-background-tertiary, #22252c);
+  --border: var(--color-border-primary, #272a33);
+  --border-secondary-host: var(--color-border-secondary, #383d4a);
+  --foreground: var(--color-text-primary, #f4f4f6);
+  --muted-foreground: var(--color-text-secondary, #a1a6b2);
+  --tertiary-foreground: var(--color-text-tertiary, #737887);
+  --primary: var(--color-ring-primary, var(--color-text-info, #60a5fa));
+  --metric-ok: var(--color-text-success, #4ade80);
+  --metric-info: var(--color-text-info, #60a5fa);
+  --metric-warn: var(--color-text-warning, #fbbf24);
+  --metric-danger: var(--color-text-danger, #f87171);
 }

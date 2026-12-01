@@ -272,7 +272,31 @@ export const SettingsOtherTab = defineComponent({
       ]),
     ]);
 
-    const rootEl = h('div', { className: 'settings-tab-stack' }, [modelPanel, maintPanel]);
+    // --- Card 3: About & Credits ---
+    const aboutTitleEl = h('span', { text: t('settings.oth.aboutTitle') });
+    const aboutUpstreamEl = h('span', {
+      className: 'settings-action-desc',
+      text: t('settings.oth.aboutUpstream'),
+    });
+    const aboutLicenseEl = h('span', {
+      className: 'settings-action-desc',
+      text: t('settings.oth.aboutLicense'),
+    });
+    const aboutPanel = h('section', { className: 'panel' }, [
+      h('div', { className: 'panel-header' }, [
+        h('span', { className: 'panel-title' }, [
+          createSvgIcon('shield', { size: 13 }),
+          aboutTitleEl,
+        ]),
+      ]),
+      h('div', { className: 'settings-action-info' }, [aboutUpstreamEl, aboutLicenseEl]),
+    ]);
+
+    const rootEl = h('div', { className: 'settings-tab-stack' }, [
+      modelPanel,
+      maintPanel,
+      aboutPanel,
+    ]);
 
     function renderSettings(settings) {
       if (!settings) return;
@@ -301,6 +325,9 @@ export const SettingsOtherTab = defineComponent({
       patchText(cacheDescEl, t('settings.oth.cacheDesc'));
       patchText(resetLabelEl, t('settings.oth.resetLabel'));
       patchText(resetDescEl, t('settings.oth.resetDesc'));
+      patchText(aboutTitleEl, t('settings.oth.aboutTitle'));
+      patchText(aboutUpstreamEl, t('settings.oth.aboutUpstream'));
+      patchText(aboutLicenseEl, t('settings.oth.aboutLicense'));
 
       if (!isRebuilding) {
         patchText(rebuildBtnText, t('settings.oth.rebuildBtn'));

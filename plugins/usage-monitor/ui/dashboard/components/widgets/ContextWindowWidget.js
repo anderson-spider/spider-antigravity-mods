@@ -241,7 +241,7 @@ export const ContextWindowWidget = defineComponent({
     }
     children.push(ctxSegmentBar.el, ctxLegendGrid);
 
-    const ctxPanel = h('section', { className: 'panel' }, children);
+    const ctxPanel = h('section', { className: 'panel context-window-panel' }, children);
 
     let latestData = null;
     let ctxPillsExpanded = false;
