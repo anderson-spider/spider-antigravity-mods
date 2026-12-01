@@ -2,6 +2,7 @@ node_modules/
 .DS_Store
 *.tsbuildinfo
 .data/
+_site/
 !plugins/gitlab/ui/dist/
 !plugins/gitlab/ui/dist/app.html
 !plugins/usage-monitor/mcp/dist/
