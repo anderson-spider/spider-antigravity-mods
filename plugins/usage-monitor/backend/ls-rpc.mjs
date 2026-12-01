@@ -27,7 +27,7 @@ import { isTestRuntime } from './runtime-env.mjs';
 
 export { setLoopbackHttpsRequester };
 
-const QUOTA_CACHE_TTL_MS = 10_000;
+const QUOTA_CACHE_TTL_MS = 60_000;
 const QUOTA_RETRY_COOLDOWN_MS = 5_000;
 const REMOTE_ALLOWED_LS_METHODS = new Set([
   'GetUserStatus',
@@ -283,7 +283,12 @@ export async function getOfficialQuotaSummary(forceRefresh = false, accountName 
 
   qCache.lastAttemptTs = now;
   try {
-    const res = await callLsRpc('RetrieveUserQuotaSummary', { forceRefresh: true }, 6000, endpoint);
+    const res = await callLsRpc(
+      'RetrieveUserQuotaSummary',
+      { forceRefresh: Boolean(forceRefresh) },
+      6000,
+      endpoint
+    );
     const { userStatus } = await callLsRpc('GetUserStatus', {}, 2500, endpoint);
     if ((userStatus?.email || userStatus?.name || '') !== accountName) return {};
     if (generation !== qCache.accountGeneration) return {};
