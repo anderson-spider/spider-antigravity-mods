@@ -6,7 +6,6 @@ on:
       - 'batch-tools-v*'
       - 'claude-agent-v*'
       - 'gitlab-v*'
-      - 'ios-device-hub-v*'
       - 'usage-monitor-v*'
   workflow_dispatch:
     inputs:
