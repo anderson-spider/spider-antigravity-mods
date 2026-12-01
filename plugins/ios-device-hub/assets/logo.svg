@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" fill="none" role="img" aria-labelledby="title desc">
+  <title id="title">iOS Device Hub</title>
+  <desc id="desc">Dark slate squircle badge featuring a stylized iOS Simulator phone frame with Dynamic Island and an emerald simulator status badge.</desc>
+  <defs>
+    <linearGradient id="bgSlate" x1="0" y1="0" x2="128" y2="128" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#0F172A"/>
+      <stop offset="1" stop-color="#1E293B"/>
+    </linearGradient>
+    <linearGradient id="screenGrad" x1="40" y1="22" x2="88" y2="106" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#0284C7"/>
+      <stop offset="1" stop-color="#1E3A8A"/>
+    </linearGradient>
+  </defs>
+  <rect width="128" height="128" rx="24" fill="url(#bgSlate)"/>
+  <rect x="1.5" y="1.5" width="125" height="125" rx="22.5" stroke="#334155" stroke-width="1.5"/>
+  <rect x="36" y="18" width="56" height="92" rx="12" fill="#0F172A" stroke="#38BDF8" stroke-width="3.5"/>
+  <rect x="41" y="23" width="46" height="82" rx="8" fill="url(#screenGrad)"/>
+  <rect x="53" y="27" width="22" height="5" rx="2.5" fill="#0F172A"/>
+  <rect x="48" y="40" width="12" height="12" rx="3" fill="#E0F2FE" fill-opacity="0.9"/>
+  <rect x="68" y="40" width="12" height="12" rx="3" fill="#7DD3FC" fill-opacity="0.85"/>
+  <rect x="48" y="58" width="12" height="12" rx="3" fill="#7DD3FC" fill-opacity="0.85"/>
+  <rect x="68" y="58" width="12" height="12" rx="3" fill="#38BDF8" fill-opacity="0.85"/>
+  <rect x="54" y="97" width="20" height="3" rx="1.5" fill="#E0F2FE" fill-opacity="0.75"/>
+  <circle cx="92" cy="92" r="18" fill="#0F172A" stroke="#34D399" stroke-width="4"/>
+  <path d="M87.5 84.5L99.5 92L87.5 99.5V84.5Z" fill="#34D399"/>
+</svg>
