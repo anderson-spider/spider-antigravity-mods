@@ -7,7 +7,7 @@ Native plugins for [Google Antigravity](https://antigravity.google) by [anderson
 | Plugin | Version | Description |
 | :--- | :--- | :--- |
 | [`claude-agent`](./plugins/claude-agent) | `0.7.0` | Agent-driven Claude Code monitor and Antigravity bridge powered by `@agentclientprotocol/claude-agent-acp`, with streaming responses, grouped tool timelines, diffs, permission approvals, automatic async reply delivery, and scoped session archiving and persistence in the side pane. |
-| [`gitlab`](./plugins/gitlab) | `0.6.1` | Work on GitLab merge requests, comments, draft notes, pipelines, jobs, and labels with an interactive MR Dashboard (adaptive live sync, multi-repo tracking, isolated worktree checkout, hierarchical diff file tree, Global sidebar & side pane) across `gitlab.com` and self-hosted GitLab instances. |
+| [`gitlab`](./plugins/gitlab) | `0.7.0` | Work on GitLab merge requests, comments, draft notes, pipelines, jobs, and labels with an interactive MR Dashboard (adaptive live sync, multi-repo tracking, isolated worktree checkout, hierarchical diff file tree, Global sidebar & side pane) across `gitlab.com` and self-hosted GitLab instances. |
 | [`sonarqube`](./plugins/sonarqube) | `0.1.0` | Read-only SonarQube 9.x diagnostics (quality gate, project and per-file coverage/measures, open issues, rule descriptions, security hotspots, branches, and pull requests) with native Antigravity credential variables and optional isolated `stage` environment support. |
 | [`usage-monitor`](./plugins/usage-monitor) | `2.1.0` | Local offline MCP App and CLI `statusLine` monitor for token usage, generation speed (`tok/s`), TTFT, context breakdown, quota pace, and Session Health diagnostics (full left sidebar `global`, current-session-focused right side pane `aux_pane`, and inline chat health card). |
 
@@ -22,7 +22,7 @@ Install any plugin directly at its immutable release tag with `agy`:
 
 ```bash
 agy plugin install https://github.com/anderson-spider/spider-antigravity-mods/tree/claude-agent-v0.7.0/plugins/claude-agent
-agy plugin install https://github.com/anderson-spider/spider-antigravity-mods/tree/gitlab-v0.6.1/plugins/gitlab
+agy plugin install https://github.com/anderson-spider/spider-antigravity-mods/tree/gitlab-v0.7.0/plugins/gitlab
 agy plugin install https://github.com/anderson-spider/spider-antigravity-mods/tree/sonarqube-v0.1.0/plugins/sonarqube
 agy plugin install https://github.com/anderson-spider/spider-antigravity-mods/tree/usage-monitor-v2.1.0/plugins/usage-monitor
 ```

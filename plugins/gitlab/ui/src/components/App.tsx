@@ -1,6 +1,16 @@
 import { useApp, useHostStyles } from '@modelcontextprotocol/ext-apps/react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ServerBridge } from '../bridge.ts'
+import {
+  buildAttachContext,
+  buildHandoffPrompt,
+  buildHandoffRef,
+  getHandoffButtons,
+  resolveHandoffMode,
+  resolveHandoffOutcomeToast,
+  type HandoffActionKind,
+  type HandoffKind,
+} from '../lib/handoff.ts'
 import { formatRelativeTime } from '../lib/query.ts'
 import {
   clearDetailTabError,
@@ -199,6 +209,8 @@ export function App() {
   const [actionBusy, setActionBusy] = useState(false)
   const [handoffBusy, setHandoffBusy] = useState(false)
   const handoffBusyRef = useRef(false)
+  const [copiedHandoffKind, setCopiedHandoffKind] = useState<HandoffActionKind | null>(null)
+  const copiedHandoffTimerRef = useRef<number | null>(null)
   const [mergeModalOpen, setMergeModalOpen] = useState(false)
   const [toasts, setToasts] = useState<ToastMessage[]>([])
 
@@ -764,11 +776,25 @@ export function App() {
     setMoreActionsOpen(false)
     setWorktreeMenuOpen(false)
     setJumpTarget(null)
+    if (copiedHandoffTimerRef.current !== null) {
+      window.clearTimeout(copiedHandoffTimerRef.current)
+      copiedHandoffTimerRef.current = null
+    }
+    setCopiedHandoffKind(null)
     setDetailSyncError(activeTabId ? detailSyncStateRef.current.syncErrorsById[activeTabId] ?? null : null)
     const activeInFlight = Boolean(activeTabId && detailInFlightRef.current.has(activeTabId))
     setDetailLoading(activeInFlight && !detailsRef.current[activeTabId ?? ''])
     setDetailRefreshing(activeInFlight)
   }, [activeTabId])
+
+  useEffect(() => {
+    return () => {
+      if (copiedHandoffTimerRef.current !== null) {
+        window.clearTimeout(copiedHandoffTimerRef.current)
+        copiedHandoffTimerRef.current = null
+      }
+    }
+  }, [])
 
   useEffect(() => {
     if (!activeTabId) return
@@ -958,13 +984,41 @@ export function App() {
     if (activeTab) void loadDetail(activeTab, true)
   }
 
+  const flashCopiedHandoff = useCallback((kind: HandoffActionKind) => {
+    if (copiedHandoffTimerRef.current !== null) {
+      window.clearTimeout(copiedHandoffTimerRef.current)
+    }
+    setCopiedHandoffKind(kind)
+    copiedHandoffTimerRef.current = window.setTimeout(() => {
+      copiedHandoffTimerRef.current = null
+      setCopiedHandoffKind(null)
+    }, 1500)
+  }, [])
+
   const copyText = async (text: string): Promise<boolean> => {
     try {
-      if (!navigator.clipboard?.writeText) return false
-      await navigator.clipboard.writeText(text)
-      return true
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(text)
+        return true
+      }
+    } catch {
+      // Fall back to execCommand below when Clipboard API is blocked in a sandboxed iframe.
+    }
+    if (typeof document === 'undefined' || !document.body) return false
+    const ta = document.createElement('textarea')
+    ta.value = text
+    ta.setAttribute('readonly', '')
+    ta.style.position = 'fixed'
+    ta.style.insetBlockStart = '-9999px'
+    ta.style.opacity = '0'
+    document.body.appendChild(ta)
+    try {
+      ta.select()
+      return document.execCommand('copy')
     } catch {
       return false
+    } finally {
+      ta.remove()
     }
   }
 
@@ -1036,47 +1090,49 @@ export function App() {
     await loadDetail(activeTab, true)
   }
 
-  // Agent handoff helpers (only rendered when host offers message/updateModelContext)
-  const handoffToAgent = async (kind: 'review' | 'fix-ci' | 'threads' | 'attach') => {
-    if (!bridge || !activeDetail || handoffBusyRef.current) return
+  // Agent handoff helpers (direct/hybrid in conversation panes; copy-only fallback in global sidebar)
+  const handoffToAgent = async (kind: HandoffKind) => {
+    if (!activeDetail || handoffBusyRef.current) return
+    const mode = resolveHandoffMode(caps)
+    const ref = buildHandoffRef(activeDetail)
+    if (kind === 'attach') {
+      if (!bridge || !caps.canUpdateContext) return
+      handoffBusyRef.current = true
+      setHandoffBusy(true)
+      try {
+        const ok = await bridge.updateContext(buildAttachContext(activeDetail))
+        pushToast(ok ? 'Attached MR context to next message' : 'Could not attach context', ref, ok ? 'success' : 'error')
+      } finally {
+        handoffBusyRef.current = false
+        setHandoffBusy(false)
+      }
+      return
+    }
+    if (mode !== 'copy' && !bridge) return
+
     handoffBusyRef.current = true
     setHandoffBusy(true)
     try {
-      const ref = `${activeDetail.project}!${activeDetail.iid} (${activeDetail.host})`
-      const branches = `${activeDetail.source} -> ${activeDetail.target}`
-      const wtNote = activeDetail.activeWorktree
-        ? `\nLocal worktree: ${activeDetail.activeWorktree.path} (branch ${activeDetail.activeWorktree.branch})`
-        : ''
-      if (kind === 'attach') {
-        const ctx = `GitLab MR ${ref}\nTitle: ${activeDetail.title}\nBranches: ${branches}${wtNote}\nURL: ${activeDetail.url}\nBlockers: ${activeDetail.blockers.join(', ') || 'none'}`
-        const ok = await bridge.updateContext(ctx)
-        pushToast(ok ? 'Attached MR context to next message' : 'Could not attach context', ref, ok ? 'success' : 'error')
+      const prompt = buildHandoffPrompt(kind, activeDetail)
+      if (mode === 'copy') {
+        const copied = await copyText(prompt)
+        if (copied) flashCopiedHandoff(kind)
+        const toast = resolveHandoffOutcomeToast({ mode, sent: false, attached: false, copied, ref })
+        pushToast(toast.title, toast.detail, toast.tone)
         return
       }
-      const prompts = {
-        review: `Review GitLab MR !${activeDetail.iid} in ${activeDetail.project} on ${activeDetail.host} (${branches}, ${activeDetail.url})${wtNote} and save any findings as draft notes.`,
-        'fix-ci': `Inspect the failing pipeline #${activeDetail.pipeline?.id ?? ''} jobs and logs for GitLab MR !${activeDetail.iid} in ${activeDetail.project} on ${activeDetail.host} (${branches}, ${activeDetail.url})${wtNote} and help fix the failure.`,
-        threads: `Inspect all unresolved discussions on GitLab MR !${activeDetail.iid} in ${activeDetail.project} on ${activeDetail.host} (${branches}, ${activeDetail.url})${wtNote} and help address them.`,
-      }
-      const prompt = prompts[kind]
-      const sent = await bridge.sendMessage(prompt, { target: 'new', allowUnadvertised: caps.canUpdateContext })
+      const sent = await bridge!.sendMessage(prompt, { target: 'new', allowUnadvertised: caps.canUpdateContext })
       if (sent.ok) {
-        pushToast('Started new agent conversation', ref, 'success')
+        const toast = resolveHandoffOutcomeToast({ mode, sent: true, attached: false, copied: false, ref })
+        pushToast(toast.title, toast.detail, toast.tone)
         return
       }
       const [attached, copied] = await Promise.all([
-        caps.canUpdateContext ? bridge.updateContext(prompt) : Promise.resolve(false),
+        caps.canUpdateContext ? bridge!.updateContext(prompt) : Promise.resolve(false),
         copyText(prompt),
       ])
-      if (attached && copied) {
-        pushToast('Attached prompt to chat & copied', 'Send in this chat or paste into a new conversation.', 'success')
-      } else if (attached) {
-        pushToast('Attached prompt to next message', 'Send your next chat message to run it.', 'success')
-      } else if (copied) {
-        pushToast('Copied agent prompt', 'Paste into an agent conversation to run.', 'default')
-      } else {
-        pushToast('Could not start conversation', ref, 'error')
-      }
+      const toast = resolveHandoffOutcomeToast({ mode, sent: false, attached, copied, ref })
+      pushToast(toast.title, toast.detail, toast.tone)
     } finally {
       handoffBusyRef.current = false
       setHandoffBusy(false)
@@ -1109,6 +1165,13 @@ export function App() {
   const showDetail = narrow ? narrowShowDetail && Boolean(activeTab) : Boolean(activeTab)
   const listWidthStyle = narrow ? '100%' : showDetail ? `${listWidthPct}%` : '100%'
   const unresolvedCount = activeDetail?.discussions.filter((d) => d.resolvable && !d.resolved).length ?? 0
+  const handoffMode = resolveHandoffMode(caps)
+  const handoffButtons = activeDetail
+    ? getHandoffButtons(handoffMode, {
+        pipelineStatus: activeDetail.pipeline?.status,
+        unresolvedCount,
+      })
+    : []
   const iApproved = Boolean(
     activeDetail?.currentUser && activeDetail.approvals?.by.some((u) => u.toLowerCase() === activeDetail.currentUser!.toLowerCase()),
   )
@@ -1687,53 +1750,29 @@ export function App() {
                     </button>
                   ) : null}
 
-                  {caps.canMessage || caps.canUpdateContext ? (
+                  {handoffButtons.length > 0 || caps.canUpdateContext ? (
                     <>
                       {activeDetail.pipeline?.status ? <span className="bar-divider" /> : null}
-                      <button
-                        type="button"
-                        className="btn btn-xs"
-                        disabled={handoffBusy}
-                        title={
-                          caps.canMessage
-                            ? 'Start a new agent conversation to review this MR and save findings as draft notes'
-                            : 'Start a new agent conversation to review this MR if supported, or attach the prompt to chat context and copy it'
-                        }
-                        onClick={() => void handoffToAgent('review')}
-                      >
-                        <SparkleIcon />
-                        <span>Review MR</span>
-                      </button>
-                      {activeDetail.pipeline?.status?.toLowerCase() === 'failed' ? (
+                      {handoffButtons.map((btn) => (
                         <button
+                          key={btn.kind}
                           type="button"
-                          className="btn btn-xs btn-danger"
+                          className={btn.variant === 'danger' ? 'btn btn-xs btn-danger' : 'btn btn-xs'}
                           disabled={handoffBusy}
-                          title={
-                            caps.canMessage
-                              ? 'Start a new agent conversation to inspect failing CI jobs and help fix the pipeline'
-                              : 'Start a new agent conversation to inspect failing CI jobs if supported, or attach the prompt to chat context and copy it'
-                          }
-                          onClick={() => void handoffToAgent('fix-ci')}
+                          aria-label={btn.ariaLabel}
+                          title={btn.title}
+                          onClick={() => void handoffToAgent(btn.kind)}
                         >
-                          Fix pipeline
+                          {copiedHandoffKind === btn.kind ? (
+                            <CheckIcon size={12} />
+                          ) : btn.icon === 'copy' ? (
+                            <CopyIcon />
+                          ) : btn.icon === 'sparkle' ? (
+                            <SparkleIcon />
+                          ) : null}
+                          <span>{btn.label}</span>
                         </button>
-                      ) : null}
-                      {unresolvedCount > 0 ? (
-                        <button
-                          type="button"
-                          className="btn btn-xs"
-                          disabled={handoffBusy}
-                          title={
-                            caps.canMessage
-                              ? 'Start a new agent conversation to inspect and address unresolved review threads'
-                              : 'Start a new agent conversation to inspect and address unresolved review threads if supported, or attach the prompt to chat context and copy it'
-                          }
-                          onClick={() => void handoffToAgent('threads')}
-                        >
-                          Address {unresolvedCount}
-                        </button>
-                      ) : null}
+                      ))}
                       {caps.canUpdateContext ? (
                         <button
                           type="button"
