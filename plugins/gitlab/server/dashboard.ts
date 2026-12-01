@@ -1032,7 +1032,7 @@ export async function runDashboardTool(
           system?: boolean
           resolvable?: boolean
           resolved?: boolean
-          author?: { username?: string; name?: string }
+          author?: { username?: string; name?: string; bot?: boolean }
           created_at?: string
           position?: { new_path?: string; old_path?: string; new_line?: number | null; old_line?: number | null } | null
         }
@@ -1114,6 +1114,7 @@ export async function runDashboardTool(
               notes: notes.map((n) => ({
                 id: n.id,
                 author: n.author?.username ?? 'unknown',
+                ...(n.author?.bot === true ? { authorBot: true } : {}),
                 createdAt: n.created_at ?? '',
                 body: n.body,
               })),

@@ -1393,6 +1393,82 @@ tr:hover .diff-add-btn,
   background: var(--bd-primary);
   margin: 3px 0;
 }
+.menu-check-item {
+  width: 100%;
+  padding: 7px 11px;
+  font-size: var(--text-sm);
+  color: var(--fg-primary);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  user-select: none;
+  transition: background-color var(--dur-fast) var(--ease-out);
+}
+.menu-check-item:hover {
+  background: var(--bg-hover);
+}
+.menu-check-item input {
+  margin: 0;
+  accent-color: var(--fg-info);
+  cursor: pointer;
+}
+
+.in-chat-chip {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 6px;
+  border: 1px solid color-mix(in srgb, var(--fg-info) 40%, var(--bd-primary));
+  background: color-mix(in srgb, var(--fg-info) 10%, var(--bg-secondary));
+  color: var(--fg-info);
+  font-size: var(--text-xs);
+  font-weight: 500;
+  overflow: hidden;
+}
+.in-chat-chip-label {
+  padding: 2px 7px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.in-chat-chip-clear {
+  border: none;
+  border-left: 1px solid color-mix(in srgb, var(--fg-info) 28%, var(--bd-primary));
+  background: transparent;
+  color: inherit;
+  padding: 3px 6px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  transition: background-color var(--dur-fast) var(--ease-out);
+}
+.in-chat-chip-clear:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--fg-info) 16%, transparent);
+}
+.in-chat-chip-clear:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.thread-collapsed-header {
+  width: 100%;
+  border: none;
+  background: transparent;
+  padding: 0;
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  flex: 1;
+  color: var(--fg-secondary);
+  font-size: var(--text-sm);
+}
+.thread-collapsed-header:hover {
+  color: var(--fg-primary);
+}
 
 /* Native Modal Dialog */
 dialog.app-dialog {

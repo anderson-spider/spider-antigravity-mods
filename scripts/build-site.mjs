@@ -55,17 +55,23 @@ const CURATED_EDITORIAL = {
   gitlab: {
     headline: 'Merge request review in your editor',
     summary:
-      'Review diffs, draft comments, inspect CI job logs, and check out isolated review worktrees across gitlab.com and self-hosted GitLab.',
+      'Review diffs, fix individual comments or failing CI jobs in one click, manage inline replies and drafts, and check out isolated worktrees across gitlab.com and self-hosted GitLab.',
     surfacesLabel: 'Global sidebar, side pane, 7 MCP tools',
     highlights: [
-      'Multi-project MR queue with adaptive polling, qualifier search, and Saved Views.',
-      'Path-compressed diff tree with Viewed tracking, inline threads, and batch draft publishing.',
-      'Host-isolated token mapping that sends each credential only to its paired GitLab host.',
+      'Granular Fix and accumulative Add to chat handoffs on review threads, failing CI jobs (with auto-fetched error logs), and diff lines, plus Resolve conflicts and Explain MR.',
+      'Multi-project MR queue with adaptive polling, qualifier search, Saved Views, and T3 Code-style Bot/Resolved filters with Newest/Oldest discussion sorting.',
+      'Path-compressed diff tree with Viewed tracking, inline replies/edits, batch draft publishing, and host-isolated token mapping.',
     ],
     tabLabels: {
       'mr-dashboard-summary.png': 'Summary',
       'mr-code-diff.png': 'Code diff',
       'mr-discussions.png': 'Discussions',
+    },
+    attribution: {
+      prefix: 'Review actions and discussion filtering UX inspired by',
+      repoLabel: 'T3 Code (pingdotgg/t3code)',
+      repoUrl: 'https://github.com/pingdotgg/t3code',
+      suffix: '(MIT).',
     },
   },
   'claude-agent': {

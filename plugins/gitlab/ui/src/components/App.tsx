@@ -3,11 +3,21 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ServerBridge } from '../bridge.ts'
 import {
   buildAttachContext,
+  buildDiffLineContextItem,
+  buildDiscussionContextItem,
+  buildFixDiscussionPrompt,
+  buildFixJobPrompt,
   buildHandoffPrompt,
   buildHandoffRef,
+  buildJobContextItem,
+  buildMrContextItem,
+  composeChatContextPayload,
   getHandoffButtons,
   resolveHandoffMode,
   resolveHandoffOutcomeToast,
+  toggleChatContextItem,
+  upsertChatContextItem,
+  type ChatContextItem,
   type HandoffActionKind,
   type HandoffKind,
 } from '../lib/handoff.ts'
@@ -38,6 +48,7 @@ import type {
   DetailTab,
   DiffFile,
   DiffMode,
+  DiscussionItem,
   InvolvementFilter,
   MrDetail,
   MrDetailResponse,
@@ -46,6 +57,7 @@ import type {
   MrListResponse,
   MrStateFilter,
   OpenTab,
+  PipelineJob,
   SavedView,
   SortOrder,
   ToastMessage,
@@ -56,11 +68,13 @@ import { DiscussionsTab } from './DiscussionsTab.tsx'
 import {
   Avatar,
   BackIcon,
+  BookOpenIcon,
   CheckIcon,
   CloseIcon,
   CopyIcon,
   ExternalLinkIcon,
   GitBranchIcon,
+  LinkIcon,
   MaximizeIcon,
   MoreHorizontalIcon,
   PipelineGlyph,
@@ -209,8 +223,14 @@ export function App() {
   const [actionBusy, setActionBusy] = useState(false)
   const [handoffBusy, setHandoffBusy] = useState(false)
   const handoffBusyRef = useRef(false)
+  const [fixingKey, setFixingKey] = useState<string | null>(null)
+  const [attachedItems, setAttachedItems] = useState<ChatContextItem[]>([])
+  const attachedIds = useMemo(() => new Set(attachedItems.map((item) => item.id)), [attachedItems])
   const [copiedHandoffKind, setCopiedHandoffKind] = useState<HandoffActionKind | null>(null)
   const copiedHandoffTimerRef = useRef<number | null>(null)
+  const [copiedItemKey, setCopiedItemKey] = useState<string | null>(null)
+  const copiedItemTimerRef = useRef<number | null>(null)
+  const [confirmClosePending, setConfirmClosePending] = useState(false)
   const [mergeModalOpen, setMergeModalOpen] = useState(false)
   const [toasts, setToasts] = useState<ToastMessage[]>([])
 
@@ -774,13 +794,19 @@ export function App() {
   useEffect(() => {
     setPendingForceRemove(null)
     setMoreActionsOpen(false)
+    setConfirmClosePending(false)
     setWorktreeMenuOpen(false)
     setJumpTarget(null)
     if (copiedHandoffTimerRef.current !== null) {
       window.clearTimeout(copiedHandoffTimerRef.current)
       copiedHandoffTimerRef.current = null
     }
+    if (copiedItemTimerRef.current !== null) {
+      window.clearTimeout(copiedItemTimerRef.current)
+      copiedItemTimerRef.current = null
+    }
     setCopiedHandoffKind(null)
+    setCopiedItemKey(null)
     setDetailSyncError(activeTabId ? detailSyncStateRef.current.syncErrorsById[activeTabId] ?? null : null)
     const activeInFlight = Boolean(activeTabId && detailInFlightRef.current.has(activeTabId))
     setDetailLoading(activeInFlight && !detailsRef.current[activeTabId ?? ''])
@@ -788,10 +814,18 @@ export function App() {
   }, [activeTabId])
 
   useEffect(() => {
+    if (!moreActionsOpen) setConfirmClosePending(false)
+  }, [moreActionsOpen])
+
+  useEffect(() => {
     return () => {
       if (copiedHandoffTimerRef.current !== null) {
         window.clearTimeout(copiedHandoffTimerRef.current)
         copiedHandoffTimerRef.current = null
+      }
+      if (copiedItemTimerRef.current !== null) {
+        window.clearTimeout(copiedItemTimerRef.current)
+        copiedItemTimerRef.current = null
       }
     }
   }, [])
@@ -891,7 +925,7 @@ export function App() {
     void fetchList(true, { resetBackoff: true, coalesce: true })
   }
 
-  const loadJobLog = async (jobId: number, mode: 'errors' | 'tail' | 'full'): Promise<string | undefined> => {
+  const loadJobLog = async (jobId: number, mode: 'errors' | 'tail' | 'full', opts?: { silent?: boolean }): Promise<string | undefined> => {
     if (!bridge || !activeTab) return undefined
     const res = await bridge.callTool<{ text: string }>('gitlab_ui_job_log', {
       host: activeTab.host,
@@ -900,7 +934,7 @@ export function App() {
       mode,
     })
     if (!res.ok) {
-      pushToast('Failed to load job log', res.text, 'error')
+      if (!opts?.silent) pushToast('Failed to load job log', res.text, 'error')
       return undefined
     }
     return res.data?.text ?? res.text
@@ -992,6 +1026,17 @@ export function App() {
     copiedHandoffTimerRef.current = window.setTimeout(() => {
       copiedHandoffTimerRef.current = null
       setCopiedHandoffKind(null)
+    }, 1500)
+  }, [])
+
+  const flashCopiedItem = useCallback((key: string) => {
+    if (copiedItemTimerRef.current !== null) {
+      window.clearTimeout(copiedItemTimerRef.current)
+    }
+    setCopiedItemKey(key)
+    copiedItemTimerRef.current = window.setTimeout(() => {
+      copiedItemTimerRef.current = null
+      setCopiedItemKey(null)
     }, 1500)
   }, [])
 
@@ -1090,49 +1135,183 @@ export function App() {
     await loadDetail(activeTab, true)
   }
 
+  const applyChatContextItem = async (item: ChatContextItem, mode: 'toggle' | 'upsert') => {
+    if (!caps.canUpdateContext) {
+      const copied = await copyText(composeChatContextPayload([item]))
+      if (copied) flashCopiedItem(item.id)
+      pushToast(
+        copied ? 'Copied context for chat' : 'Could not copy context',
+        copied ? item.label : buildHandoffRef(activeDetail!),
+        copied ? 'success' : 'error',
+      )
+      return
+    }
+    if (!bridge) return
+    const result = mode === 'toggle' ? toggleChatContextItem(attachedItems, item) : { items: upsertChatContextItem(attachedItems, item), added: true }
+    const ok = await bridge.updateContext(composeChatContextPayload(result.items))
+    if (ok) {
+      setAttachedItems(result.items)
+      pushToast(result.added ? 'Added to chat context' : 'Removed from chat context', item.label, 'success')
+    } else {
+      pushToast('Could not update chat context', item.label, 'error')
+    }
+  }
+
+  const handleToggleChatContext = async (item: ChatContextItem) => {
+    if (!activeDetail || handoffBusyRef.current) return
+    handoffBusyRef.current = true
+    setHandoffBusy(true)
+    try {
+      await applyChatContextItem(item, 'toggle')
+    } finally {
+      handoffBusyRef.current = false
+      setHandoffBusy(false)
+    }
+  }
+
+  const handleClearChatContext = async () => {
+    if (!bridge || !caps.canUpdateContext || attachedItems.length === 0 || handoffBusyRef.current) return
+    handoffBusyRef.current = true
+    setHandoffBusy(true)
+    try {
+      const ok = await bridge.updateContext('')
+      if (ok) {
+        setAttachedItems([])
+        pushToast('Cleared chat context')
+      } else {
+        pushToast('Could not clear chat context', undefined, 'error')
+      }
+    } finally {
+      handoffBusyRef.current = false
+      setHandoffBusy(false)
+    }
+  }
+
+  const dispatchPrompt = async (prompt: string, target: 'current' | 'new', copyKey: string) => {
+    if (!activeDetail) return
+    const mode = resolveHandoffMode(caps)
+    const ref = buildHandoffRef(activeDetail)
+    if (mode === 'copy') {
+      const copied = await copyText(prompt)
+      if (copied) {
+        if (target === 'new' && (copyKey === 'review' || copyKey === 'fix-ci' || copyKey === 'threads' || copyKey === 'conflicts' || copyKey === 'explain')) {
+          flashCopiedHandoff(copyKey)
+        } else {
+          flashCopiedItem(copyKey)
+        }
+      }
+      const toast = resolveHandoffOutcomeToast({ mode, sent: false, attached: false, copied, ref, target })
+      pushToast(toast.title, toast.detail, toast.tone)
+      return
+    }
+    const sent = await bridge!.sendMessage(prompt, {
+      ...(target === 'new' ? { target: 'new' as const } : {}),
+      allowUnadvertised: caps.canUpdateContext,
+    })
+    if (sent.ok) {
+      const toast = resolveHandoffOutcomeToast({ mode, sent: true, attached: false, copied: false, ref, target })
+      pushToast(toast.title, toast.detail, toast.tone)
+      return
+    }
+    const [attached, copied] = await Promise.all([
+      caps.canUpdateContext ? bridge!.updateContext(prompt) : Promise.resolve(false),
+      copyText(prompt),
+    ])
+    const toast = resolveHandoffOutcomeToast({ mode, sent: false, attached, copied, ref, target })
+    pushToast(toast.title, toast.detail, toast.tone)
+  }
+
   // Agent handoff helpers (direct/hybrid in conversation panes; copy-only fallback in global sidebar)
   const handoffToAgent = async (kind: HandoffKind) => {
     if (!activeDetail || handoffBusyRef.current) return
-    const mode = resolveHandoffMode(caps)
-    const ref = buildHandoffRef(activeDetail)
     if (kind === 'attach') {
-      if (!bridge || !caps.canUpdateContext) return
-      handoffBusyRef.current = true
-      setHandoffBusy(true)
-      try {
-        const ok = await bridge.updateContext(buildAttachContext(activeDetail))
-        pushToast(ok ? 'Attached MR context to next message' : 'Could not attach context', ref, ok ? 'success' : 'error')
-      } finally {
-        handoffBusyRef.current = false
-        setHandoffBusy(false)
-      }
+      await handleToggleChatContext(buildMrContextItem(activeDetail))
       return
     }
+    const mode = resolveHandoffMode(caps)
     if (mode !== 'copy' && !bridge) return
 
     handoffBusyRef.current = true
     setHandoffBusy(true)
     try {
       const prompt = buildHandoffPrompt(kind, activeDetail)
-      if (mode === 'copy') {
-        const copied = await copyText(prompt)
-        if (copied) flashCopiedHandoff(kind)
-        const toast = resolveHandoffOutcomeToast({ mode, sent: false, attached: false, copied, ref })
-        pushToast(toast.title, toast.detail, toast.tone)
-        return
-      }
-      const sent = await bridge!.sendMessage(prompt, { target: 'new', allowUnadvertised: caps.canUpdateContext })
-      if (sent.ok) {
-        const toast = resolveHandoffOutcomeToast({ mode, sent: true, attached: false, copied: false, ref })
-        pushToast(toast.title, toast.detail, toast.tone)
-        return
-      }
-      const [attached, copied] = await Promise.all([
-        caps.canUpdateContext ? bridge!.updateContext(prompt) : Promise.resolve(false),
-        copyText(prompt),
-      ])
-      const toast = resolveHandoffOutcomeToast({ mode, sent: false, attached, copied, ref })
-      pushToast(toast.title, toast.detail, toast.tone)
+      await dispatchPrompt(prompt, 'new', kind)
+    } finally {
+      handoffBusyRef.current = false
+      setHandoffBusy(false)
+    }
+  }
+
+  const handleFixDiscussion = async (discussion: DiscussionItem) => {
+    if (!activeDetail || handoffBusyRef.current) return
+    const mode = resolveHandoffMode(caps)
+    if (mode !== 'copy' && !bridge) return
+    const key = `fix:discussion:${discussion.id}`
+    handoffBusyRef.current = true
+    setHandoffBusy(true)
+    setFixingKey(key)
+    try {
+      const prompt = buildFixDiscussionPrompt(activeDetail, discussion)
+      await dispatchPrompt(prompt, 'current', key)
+    } finally {
+      handoffBusyRef.current = false
+      setHandoffBusy(false)
+      setFixingKey(null)
+    }
+  }
+
+  const handleAddDiscussionToChat = async (discussion: DiscussionItem) => {
+    if (!activeDetail) return
+    await handleToggleChatContext(buildDiscussionContextItem(activeDetail, discussion))
+  }
+
+  const handleFixJob = async (job: PipelineJob, cachedErrorLog?: string) => {
+    if (!activeDetail || handoffBusyRef.current) return
+    const mode = resolveHandoffMode(caps)
+    if (mode !== 'copy' && !bridge) return
+    const key = `fix:job:${job.id}`
+    handoffBusyRef.current = true
+    setHandoffBusy(true)
+    setFixingKey(key)
+    try {
+      const logExcerpt = cachedErrorLog !== undefined ? cachedErrorLog : await loadJobLog(job.id, 'errors', { silent: true })
+      const prompt = buildFixJobPrompt(activeDetail, job, logExcerpt)
+      await dispatchPrompt(prompt, 'current', key)
+    } finally {
+      handoffBusyRef.current = false
+      setHandoffBusy(false)
+      setFixingKey(null)
+    }
+  }
+
+  const handleAddJobToChat = async (job: PipelineJob, cachedErrorLog?: string) => {
+    if (!activeDetail || handoffBusyRef.current) return
+    const jobItem = buildJobContextItem(activeDetail, job)
+    const alreadyAttached = caps.canUpdateContext && attachedIds.has(jobItem.id)
+    handoffBusyRef.current = true
+    setHandoffBusy(true)
+    if (!alreadyAttached && cachedErrorLog === undefined) {
+      setFixingKey(`chat:job:${job.id}`)
+    }
+    try {
+      const logExcerpt =
+        alreadyAttached || cachedErrorLog !== undefined
+          ? cachedErrorLog
+          : await loadJobLog(job.id, 'errors', { silent: true })
+      await applyChatContextItem(buildJobContextItem(activeDetail, job, logExcerpt), 'toggle')
+    } finally {
+      handoffBusyRef.current = false
+      setHandoffBusy(false)
+      setFixingKey(null)
+    }
+  }
+
+  const handleAddLineToChat = async (input: { path: string; line?: number; oldLine?: number; snippet: string; note?: string }) => {
+    if (!activeDetail || handoffBusyRef.current) return
+    handoffBusyRef.current = true
+    setHandoffBusy(true)
+    try {
+      await applyChatContextItem(buildDiffLineContextItem(activeDetail, input), 'upsert')
     } finally {
       handoffBusyRef.current = false
       setHandoffBusy(false)
@@ -1170,8 +1349,11 @@ export function App() {
     ? getHandoffButtons(handoffMode, {
         pipelineStatus: activeDetail.pipeline?.status,
         unresolvedCount,
+        conflicts: Boolean(activeDetail.conflicts),
       })
     : []
+  const mrContextId = activeDetail ? `mr:${activeDetail.host}:${activeDetail.project}:${activeDetail.iid}` : null
+  const mrAttached = Boolean(mrContextId && attachedIds.has(mrContextId))
   const iApproved = Boolean(
     activeDetail?.currentUser && activeDetail.approvals?.by.some((u) => u.toLowerCase() === activeDetail.currentUser!.toLowerCase()),
   )
@@ -1433,23 +1615,44 @@ export function App() {
                         >
                           Merge…
                         </button>
+                      </>
+                    ) : null}
 
-                        <div ref={moreActionsRef} className="popover-wrap">
+                    <div ref={moreActionsRef} className="popover-wrap">
+                      <button
+                        type="button"
+                        className={`btn btn-sm btn-icon ${moreActionsOpen ? 'btn-active' : ''}`}
+                        aria-label="More MR actions"
+                        title="More MR actions"
+                        onClick={() => {
+                          setWorktreeMenuOpen(false)
+                          setMoreActionsOpen((o) => !o)
+                        }}
+                      >
+                        <MoreHorizontalIcon />
+                      </button>
+
+                      {moreActionsOpen ? (
+                        <div className="popover-menu" style={{ width: 215 }}>
                           <button
                             type="button"
-                            className={`btn btn-sm btn-icon ${moreActionsOpen ? 'btn-active' : ''}`}
-                            aria-label="More MR actions"
-                            title="More actions (Draft, Rebase)"
+                            className="menu-item"
+                            disabled={handoffBusy}
                             onClick={() => {
-                              setWorktreeMenuOpen(false)
-                              setMoreActionsOpen((o) => !o)
+                              setMoreActionsOpen(false)
+                              void handoffToAgent('explain')
                             }}
                           >
-                            <MoreHorizontalIcon />
+                            <span className="row-nowrap" style={{ gap: 7 }}>
+                              <BookOpenIcon />
+                              <span>{handoffMode === 'copy' ? 'Copy explain MR' : 'Explain MR'}</span>
+                            </span>
+                            {handoffMode === 'copy' ? <CopyIcon /> : null}
                           </button>
 
-                          {moreActionsOpen ? (
-                            <div className="popover-menu" style={{ width: 190 }}>
+                          {activeDetail.state === 'opened' ? (
+                            <>
+                              <div className="menu-sep" />
                               <button
                                 type="button"
                                 className="menu-item"
@@ -1470,29 +1673,93 @@ export function App() {
                                   void runAction('rebase')
                                 }}
                               >
-                                <span>Rebase onto {activeDetail.target}</span>
+                                <span className="truncate">Rebase onto {activeDetail.target}</span>
                               </button>
-                              {caps.canOpenLinks ? (
-                                <>
-                                  <div className="menu-sep" />
-                                  <button
-                                    type="button"
-                                    className="menu-item"
-                                    onClick={() => {
-                                      setMoreActionsOpen(false)
-                                      void bridge?.openLink(activeDetail.url)
-                                    }}
-                                  >
-                                    <span>Open in GitLab</span>
-                                    <ExternalLinkIcon />
-                                  </button>
-                                </>
-                              ) : null}
-                            </div>
+                            </>
+                          ) : null}
+
+                          <div className="menu-sep" />
+                          <button
+                            type="button"
+                            className="menu-item"
+                            onClick={() => {
+                              setMoreActionsOpen(false)
+                              copyWithToast(activeDetail.url, 'Copied MR link')
+                            }}
+                          >
+                            <span className="row-nowrap" style={{ gap: 7 }}>
+                              <LinkIcon />
+                              <span>Copy link</span>
+                            </span>
+                          </button>
+                          <button
+                            type="button"
+                            className="menu-item"
+                            onClick={() => {
+                              setMoreActionsOpen(false)
+                              copyWithToast(`!${activeDetail.iid}`, 'Copied MR number')
+                            }}
+                          >
+                            <span className="row-nowrap" style={{ gap: 7 }}>
+                              <CopyIcon />
+                              <span>Copy !{activeDetail.iid}</span>
+                            </span>
+                          </button>
+                          {caps.canOpenLinks ? (
+                            <button
+                              type="button"
+                              className="menu-item"
+                              onClick={() => {
+                                setMoreActionsOpen(false)
+                                void bridge?.openLink(activeDetail.url)
+                              }}
+                            >
+                              <span className="row-nowrap" style={{ gap: 7 }}>
+                                <ExternalLinkIcon />
+                                <span>Open in GitLab</span>
+                              </span>
+                            </button>
+                          ) : null}
+
+                          {activeDetail.state === 'opened' ? (
+                            <>
+                              <div className="menu-sep" />
+                              <button
+                                type="button"
+                                className="menu-item menu-item-danger"
+                                disabled={actionBusy}
+                                onClick={() => {
+                                  if (!confirmClosePending) {
+                                    setConfirmClosePending(true)
+                                    return
+                                  }
+                                  setConfirmClosePending(false)
+                                  setMoreActionsOpen(false)
+                                  void runAction('close')
+                                }}
+                              >
+                                <span>{confirmClosePending ? 'Confirm close?' : 'Close MR'}</span>
+                              </button>
+                            </>
+                          ) : activeDetail.state === 'closed' ? (
+                            <>
+                              <div className="menu-sep" />
+                              <button
+                                type="button"
+                                className="menu-item"
+                                disabled={actionBusy}
+                                onClick={() => {
+                                  setMoreActionsOpen(false)
+                                  void runAction('reopen')
+                                }}
+                              >
+                                <span>Reopen MR</span>
+                              </button>
+                            </>
                           ) : null}
                         </div>
-                      </>
-                    ) : null}
+                      ) : null}
+                    </div>
 
                     <button
                       type="button"
@@ -1776,13 +2043,33 @@ export function App() {
                       {caps.canUpdateContext ? (
                         <button
                           type="button"
-                          className="btn btn-xs btn-ghost"
+                          className={`btn btn-xs ${mrAttached ? 'btn-active' : 'btn-ghost'}`}
                           disabled={handoffBusy}
-                          title="Attach this MR's summary to your next chat message without sending"
+                          title={
+                            mrAttached
+                              ? 'Remove this MR overview from pending chat context'
+                              : "Attach this MR's summary to your next chat message without sending"
+                          }
                           onClick={() => void handoffToAgent('attach')}
                         >
-                          Attach
+                          {mrAttached ? <CheckIcon size={11} /> : null}
+                          <span>{mrAttached ? 'Attached' : 'Attach'}</span>
                         </button>
+                      ) : null}
+                      {caps.canUpdateContext && attachedItems.length > 0 ? (
+                        <div className="in-chat-chip" title={attachedItems.map((i) => i.label).join(', ')}>
+                          <span className="in-chat-chip-label">In chat ({attachedItems.length})</span>
+                          <button
+                            type="button"
+                            className="in-chat-chip-clear"
+                            disabled={handoffBusy}
+                            aria-label="Clear chat context"
+                            title="Clear attached chat context"
+                            onClick={() => void handleClearChatContext()}
+                          >
+                            <CloseIcon size={11} />
+                          </button>
+                        </div>
                       ) : null}
                     </>
                   ) : null}
@@ -1795,22 +2082,38 @@ export function App() {
                   key={activeTab.id}
                   detail={activeDetail}
                   busy={actionBusy}
+                  handoffBusy={handoffBusy}
+                  fixingKey={fixingKey}
+                  copiedItemKey={copiedItemKey}
+                  handoffMode={handoffMode}
+                  canUpdateContext={caps.canUpdateContext}
+                  attachedIds={attachedIds}
                   onCopyText={copyWithToast}
                   onOpenLink={(url) => void bridge?.openLink(url)}
                   onRunAction={runAction}
                   onLoadJobLog={loadJobLog}
+                  onFixJob={handleFixJob}
+                  onAddJobToChat={handleAddJobToChat}
                 />
               ) : detailTab === 'discussions' ? (
                 <DiscussionsTab
                   key={activeTab.id}
                   detail={activeDetail}
                   busy={actionBusy}
+                  handoffBusy={handoffBusy}
+                  fixingKey={fixingKey}
+                  copiedItemKey={copiedItemKey}
+                  handoffMode={handoffMode}
+                  canUpdateContext={caps.canUpdateContext}
+                  attachedIds={attachedIds}
                   onOpenLink={(url) => void bridge?.openLink(url)}
                   onJumpToFile={(path) => {
                     setDetailTab('code')
                     setJumpTarget((prev) => ({ path, seq: (prev?.seq ?? 0) + 1 }))
                   }}
                   onRunAction={runAction}
+                  onFixDiscussion={handleFixDiscussion}
+                  onAddDiscussionToChat={handleAddDiscussionToChat}
                 />
               ) : (
                 <CodeDiffTab
@@ -1823,6 +2126,12 @@ export function App() {
                   showFileIndex={showFileIndex}
                   viewedPaths={activeViewedPaths}
                   busy={actionBusy}
+                  handoffBusy={handoffBusy}
+                  fixingKey={fixingKey}
+                  copiedItemKey={copiedItemKey}
+                  handoffMode={handoffMode}
+                  canUpdateContext={caps.canUpdateContext}
+                  attachedIds={attachedIds}
                   jumpTarget={jumpTarget}
                   onChangeDiffMode={(mode) => {
                     setDiffMode(mode)
@@ -1837,6 +2146,9 @@ export function App() {
                   onCopyText={copyWithToast}
                   onOpenLink={(url) => void bridge?.openLink(url)}
                   onRunAction={runAction}
+                  onFixDiscussion={handleFixDiscussion}
+                  onAddDiscussionToChat={handleAddDiscussionToChat}
+                  onAddLineToChat={handleAddLineToChat}
                 />
               )}
             </>

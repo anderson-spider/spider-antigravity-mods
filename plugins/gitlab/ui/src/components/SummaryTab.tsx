@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
+import type { HandoffMode } from '../lib/handoff.ts'
 import { toggleMarkdownCheckbox } from '../lib/markdown.ts'
 import { isPipelineActive, reconcileSummaryPipelineState, shouldAutoLoadExpandedJob } from '../lib/sync.ts'
 import type { MrDetail, PipelineJob } from '../types.ts'
-import { Avatar, CheckIcon, CopyIcon, ExternalLinkIcon, LabelBadge, PipelineGlyph } from './Icons.tsx'
+import { Avatar, ChatPlusIcon, CheckIcon, CopyIcon, ExternalLinkIcon, HammerIcon, LabelBadge, PipelineGlyph } from './Icons.tsx'
 import { MarkdownView } from './MarkdownView.tsx'
 
 function buildJobStatusMap(pipeline: MrDetail['pipeline']): Map<number, string> {
@@ -16,17 +17,33 @@ function buildJobStatusMap(pipeline: MrDetail['pipeline']): Map<number, string> 
 export function SummaryTab({
   detail,
   busy,
+  handoffBusy,
+  fixingKey,
+  copiedItemKey,
+  handoffMode,
+  canUpdateContext,
+  attachedIds,
   onCopyText,
   onOpenLink,
   onRunAction,
   onLoadJobLog,
+  onFixJob,
+  onAddJobToChat,
 }: {
   detail: MrDetail
   busy: boolean
+  handoffBusy: boolean
+  fixingKey: string | null
+  copiedItemKey: string | null
+  handoffMode: HandoffMode
+  canUpdateContext: boolean
+  attachedIds: ReadonlySet<string>
   onCopyText?: (text: string, label: string) => void
   onOpenLink: (url: string) => void
   onRunAction: (action: string, extra?: Record<string, unknown>) => Promise<void>
   onLoadJobLog: (jobId: number, mode: 'errors' | 'tail' | 'full') => Promise<string | undefined>
+  onFixJob: (job: PipelineJob, cachedErrorLog?: string) => Promise<void>
+  onAddJobToChat: (job: PipelineJob, cachedErrorLog?: string) => Promise<void>
 }) {
   const [expandedJobId, setExpandedJobId] = useState<number | null>(() => {
     const failed = detail.pipeline?.jobs.find((j) => j.status.toLowerCase() === 'failed')
@@ -340,9 +357,68 @@ export function SummaryTab({
                           {isExpanded ? 'Hide log' : 'Log'}
                         </button>
                         {job.status === 'failed' || job.status === 'canceled' ? (
-                          <button type="button" className="btn btn-xs" disabled={busy} onClick={() => void onRunAction('retry_job', { jobId: job.id })}>
-                            Retry
-                          </button>
+                          <>
+                            <button
+                              type="button"
+                              className="btn btn-xs btn-ghost"
+                              disabled={handoffBusy}
+                              title={
+                                handoffMode === 'copy'
+                                  ? 'Copy prompt to diagnose and fix this failing job'
+                                  : 'Send this failing job to the current agent conversation to fix'
+                              }
+                              onClick={() => void onFixJob(job, logs[`${job.id}:errors`])}
+                            >
+                              {copiedItemKey === `fix:job:${job.id}` ? (
+                                <CheckIcon size={11} />
+                              ) : handoffMode === 'copy' ? (
+                                <CopyIcon />
+                              ) : (
+                                <HammerIcon size={11} />
+                              )}
+                              <span>
+                                {fixingKey === `fix:job:${job.id}`
+                                  ? 'Preparing…'
+                                  : handoffMode === 'copy'
+                                    ? 'Copy fix'
+                                    : 'Fix'}
+                              </span>
+                            </button>
+                            <button
+                              type="button"
+                              className={`btn btn-xs ${canUpdateContext && attachedIds.has(`job:${detail.host}:${detail.project}:${detail.iid}:${job.id}`) ? 'btn-active' : 'btn-ghost'}`}
+                              disabled={handoffBusy}
+                              title={
+                                canUpdateContext
+                                  ? attachedIds.has(`job:${detail.host}:${detail.project}:${detail.iid}:${job.id}`)
+                                    ? 'Remove this job from pending chat context'
+                                    : 'Add this failing job and its error log to your next chat message'
+                                  : 'Copy this failing job context for an agent conversation'
+                              }
+                              onClick={() => void onAddJobToChat(job, logs[`${job.id}:errors`])}
+                            >
+                              {(canUpdateContext && attachedIds.has(`job:${detail.host}:${detail.project}:${detail.iid}:${job.id}`)) ||
+                              copiedItemKey === `job:${detail.host}:${detail.project}:${detail.iid}:${job.id}` ? (
+                                <CheckIcon size={11} />
+                              ) : canUpdateContext ? (
+                                <ChatPlusIcon size={11} />
+                              ) : (
+                                <CopyIcon />
+                              )}
+                              <span>
+                                {fixingKey === `chat:job:${job.id}`
+                                  ? 'Preparing…'
+                                  : canUpdateContext
+                                    ? attachedIds.has(`job:${detail.host}:${detail.project}:${detail.iid}:${job.id}`)
+                                      ? 'Added'
+                                      : 'Add to chat'
+                                    : 'Copy context'}
+                              </span>
+                            </button>
+                            <button type="button" className="btn btn-xs" disabled={busy} onClick={() => void onRunAction('retry_job', { jobId: job.id })}>
+                              Retry
+                            </button>
+                          </>
                         ) : null}
                         {job.status === 'manual' ? (
                           <button type="button" className="btn btn-xs btn-primary" disabled={busy} onClick={() => void onRunAction('play_job', { jobId: job.id })}>

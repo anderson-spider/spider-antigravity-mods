@@ -802,3 +802,47 @@ test('gitlab_ui_detail includes localRepoPath and activeWorktree, and checkout_w
     rmSync(dataDir, { recursive: true, force: true })
   }
 })
+
+test('gitlab_ui_detail sets authorBot when discussion author.bot is true and omits it otherwise', async () => {
+  const store = createStore()
+  const deps = makeDeps({
+    fetch: async (url) => {
+      if (url === 'https://gitlab.example.com/api/v4/user') return okJson({ id: 1, username: 'ann' })
+      if (url === 'https://gitlab.example.com/api/v4/projects/g%2Fp/merge_requests/19') {
+        return okJson({
+          iid: 19,
+          title: 'Bot note check',
+          description: '',
+          state: 'opened',
+          source_branch: 'feat/bot',
+          target_branch: 'main',
+          author: { username: 'ann' },
+          web_url: 'https://gitlab.example.com/g/p/-/merge_requests/19',
+        })
+      }
+      if (url.includes('/discussions')) {
+        return okJson([
+          {
+            id: 'd-bot',
+            notes: [{ id: 11, body: 'CI summary', system: false, resolvable: false, author: { username: 'ci-runner', bot: true }, created_at: '2026-12-01T10:00:00Z' }],
+          },
+          {
+            id: 'd-human',
+            notes: [{ id: 12, body: 'Looks good', system: false, resolvable: true, resolved: false, author: { username: 'bob', bot: false }, created_at: '2026-12-01T10:05:00Z' }],
+          },
+        ])
+      }
+      if (url.includes('/draft_notes') || url.includes('/labels')) return okJson([])
+      if (url.includes('/pipelines')) return okJson([])
+      return { status: 404, ok: false, text: '{}' }
+    },
+  })
+
+  const res = await runDashboardTool('gitlab_ui_detail', deps, { host: 'gitlab.example.com', project: 'g/p', iid: 19 }, { tokens: 'gitlab.example.com=tok' }, store)
+  expect(res.isError).toBeUndefined()
+  const discussions = (res.structuredContent as { detail: { discussions: { id: string; notes: { author: string; authorBot?: boolean }[] }[] } }).detail.discussions
+  expect(discussions).toHaveLength(2)
+  expect(discussions[0]?.notes[0]).toMatchObject({ author: 'ci-runner', authorBot: true })
+  expect(discussions[1]?.notes[0]?.author).toBe('bob')
+  expect('authorBot' in (discussions[1]?.notes[0] ?? {})).toBe(false)
+})
