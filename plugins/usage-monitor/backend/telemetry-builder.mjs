@@ -2275,7 +2275,15 @@ function tryBuildFastConversationPayload(requestedConvId, filterOpts = {}) {
         (c?.subagents || []).some((s) => String(s?.cascadeId || '').toLowerCase() === reqLower)
       ) ||
       null
-    : convList[0] || null;
+    : convList.find(
+        (c) =>
+          Number(c?.totalStepCount || c?.stepCount || 0) > 0 ||
+          c?.status === 'CASCADE_RUN_STATUS_RUNNING' ||
+          (Array.isArray(c?.subagents) &&
+            c.subagents.some((s) => s?.status === 'CASCADE_RUN_STATUS_RUNNING'))
+      ) ||
+      convList[0] ||
+      null;
   if (!activeConvSummary?.cascadeId) return null;
 
   const activeCascadeId = activeConvSummary.cascadeId;

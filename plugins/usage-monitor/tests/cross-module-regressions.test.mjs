@@ -1,10 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
 import { backendHarness } from './backend-harness.mjs';
+import { computeSqliteWalSig } from '../backend/sqlite-client.mjs';
 import {
   extractContextBreakdown,
   extractLiveActivity,
@@ -1534,4 +1536,135 @@ test('5h quota cycle includes cycle-opening compaction CHECKPOINT and cross-boun
   // Preset 5h account bucket includes Alice's 3 calls (403k) + Bob's 1 call (88k), excluding oldCycleStep (105k)
   assert.equal(payload.consumption.account.calls, 4);
   assert.equal(payload.consumption.account.totalTokens, 491_000);
+});
+
+test('computeSqliteWalSig ignores 0-byte .db-wal files and tracks non-empty WAL writes', (t) => {
+  const tmpDir = fs.mkdtempSync(join(os.tmpdir(), 'um-wal-sig-'));
+  t.after(() => fs.rmSync(tmpDir, { recursive: true, force: true }));
+
+  const dbPath = join(tmpDir, 'conv.db');
+  const walPath = `${dbPath}-wal`;
+  fs.writeFileSync(dbPath, 'sqlite-main-placeholder');
+  const oldTime = new Date(Date.now() - 86_400_000);
+  fs.utimesSync(dbPath, oldTime, oldTime);
+
+  const baseline = computeSqliteWalSig(dbPath);
+  assert.equal(baseline.exists, true);
+  const dbStat = fs.statSync(dbPath);
+  assert.equal(baseline.mtimeMs, dbStat.mtimeMs);
+  assert.equal(baseline.sig, `${Math.floor(dbStat.mtimeMs)}:${dbStat.size}|0:0`);
+
+  // Creating an empty 0-byte -wal file with a fresh mtime must not bump mtimeMs or mutate sig
+  fs.writeFileSync(walPath, '');
+  const nowDate = new Date();
+  fs.utimesSync(walPath, nowDate, nowDate);
+
+  const withZeroWal = computeSqliteWalSig(dbPath);
+  assert.equal(withZeroWal.mtimeMs, baseline.mtimeMs);
+  assert.equal(withZeroWal.sig, baseline.sig);
+
+  // Writing actual uncommitted WAL frames must bump mtimeMs and change sig
+  fs.writeFileSync(walPath, 'wal-frame-bytes');
+  const walStat = fs.statSync(walPath);
+  const withNonEmptyWal = computeSqliteWalSig(dbPath);
+  assert.equal(withNonEmptyWal.mtimeMs, Math.max(dbStat.mtimeMs, walStat.mtimeMs));
+  assert.equal(
+    withNonEmptyWal.sig,
+    `${Math.floor(dbStat.mtimeMs)}:${dbStat.size}|${Math.floor(walStat.mtimeMs)}:${walStat.size}`
+  );
+});
+
+test('auto-follow skips idle 0-step conversations when a populated or running conversation exists', async () => {
+  const emptyConvId = 'conv-empty-newer';
+  const populatedConvId = 'conv-populated-older';
+  const h = backendHarness({
+    clock: () => nowMs,
+    summaries: {
+      [emptyConvId]: {
+        stepCount: 0,
+        lastModifiedTime: new Date(nowMs - 1_000).toISOString(),
+        status: 'CASCADE_RUN_STATUS_IDLE',
+      },
+      [populatedConvId]: {
+        stepCount: 1,
+        lastModifiedTime: new Date(nowMs - 10_000).toISOString(),
+        status: 'CASCADE_RUN_STATUS_IDLE',
+      },
+    },
+    trajectories: {
+      [emptyConvId]: { trajectory: { steps: [] } },
+      [populatedConvId]: {
+        trajectory: {
+          steps: [
+            {
+              type: 'CORTEX_STEP_TYPE_PLANNER_RESPONSE',
+              status: 'CORTEX_STEP_STATUS_DONE',
+              metadata: {
+                sourceTrajectoryStepInfo: { stepIndex: 1 },
+                createdAt: new Date(nowMs - 15_000).toISOString(),
+                completedAt: new Date(nowMs - 10_000).toISOString(),
+                modelUsage: {
+                  model: 'MODEL_PLACEHOLDER_M429',
+                  inputTokens: '1000',
+                  cacheReadTokens: '0',
+                  outputTokens: '200',
+                },
+              },
+            },
+          ],
+        },
+      },
+    },
+  });
+
+  const autoPayload = await h.buildTelemetryPayloadInternal('', false, { range: 'today' });
+  assert.equal(autoPayload.activeConversation.cascadeId, populatedConvId);
+
+  const fastAutoRes = await h.executeTelemetryAction({
+    range: 'today',
+    scope: 'conversation',
+  });
+  const fastAutoPayload = JSON.parse(fastAutoRes.body);
+  assert.equal(fastAutoPayload.activeConversation.cascadeId, populatedConvId);
+
+  const explicitPayload = await h.buildTelemetryPayloadInternal(emptyConvId, false, {
+    range: 'today',
+  });
+  assert.equal(explicitPayload.activeConversation.cascadeId, emptyConvId);
+});
+
+test('fetchTelemetry preserves existing telemetry when a poll returns an empty payload', async (t) => {
+  const { fetchTelemetry, telemetryStore } = await import('../ui/dashboard/store/telemetryStore.js');
+  const prevWin = globalThis.window;
+  const prevTelState = { ...telemetryStore.getState() };
+
+  const validTelemetry = {
+    activeConversation: {
+      cascadeId: 'conv-valid-1',
+      title: 'Valid Session',
+      stepCount: 2,
+      recentSteps: [{ stepIndex: 1, tokPerSec: 42 }],
+      agents: [{ agentId: 'main', isMain: true, recentSteps: [{ stepIndex: 1, tokPerSec: 42 }] }],
+    },
+    conversations: [{ cascadeId: 'conv-valid-1', title: 'Valid Session', stepCount: 2 }],
+    quotas: { pools: [], meta: {} },
+    settings: {},
+  };
+
+  globalThis.window = undefined;
+  telemetryStore.setState({ selectedConversationId: '', telemetry: validTelemetry }, { sync: true });
+
+  t.after(() => {
+    telemetryStore.setState(prevTelState, { sync: true });
+    globalThis.window = prevWin;
+  });
+
+  t.mock.method(globalThis, 'fetch', async () => ({
+    ok: true,
+    json: async () => ({}),
+  }));
+
+  const result = await fetchTelemetry({ force: false });
+  assert.equal(result, null);
+  assert.equal(telemetryStore.getState().telemetry, validTelemetry);
 });

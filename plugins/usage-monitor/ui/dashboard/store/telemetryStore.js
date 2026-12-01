@@ -1080,6 +1080,14 @@ async function requestTelemetry(params, force) {
       abortKey: force ? 'telemetry-force' : 'telemetry-poll',
     });
 
+    if (
+      !payload ||
+      typeof payload !== 'object' ||
+      (!payload.activeConversation && !Array.isArray(payload.conversations))
+    ) {
+      throw new Error('Malformed telemetry payload');
+    }
+
     const active = payload?.activeConversation;
     if (payload?.stepsUnchanged) {
       if (!active || !previousSteps || payload.stepRevision !== previousSteps.revision) {

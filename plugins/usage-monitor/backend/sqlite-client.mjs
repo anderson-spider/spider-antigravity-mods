@@ -88,8 +88,8 @@ export function computeSqliteWalSig(dbPath) {
   }
   const dbMtimeMs = Number(dbStat.mtimeMs || 0);
   const dbSize = Number(dbStat.size || 0);
-  const walMtimeMs = Number(walStat?.mtimeMs || 0);
   const walSize = Number(walStat?.size || 0);
+  const walMtimeMs = walSize > 0 ? Number(walStat?.mtimeMs || 0) : 0;
   return {
     exists: true,
     mtimeMs: Math.max(dbMtimeMs, walMtimeMs),

@@ -122,7 +122,10 @@ function readConversationMtime(files = []) {
       const fullPath = /[\\/]|^[a-zA-Z]:/.test(nameOrPath)
         ? nameOrPath
         : join(CONVERSATIONS_DIR, nameOrPath);
-      mtimeMs = Math.max(mtimeMs, Number(statSync(fullPath)?.mtimeMs || 0));
+      const st = statSync(fullPath);
+      if (!st) continue;
+      if (/\.db-wal$/i.test(fullPath) && Number(st.size || 0) <= 0) continue;
+      mtimeMs = Math.max(mtimeMs, Number(st.mtimeMs || 0));
     } catch {
       // 轨迹文件可能在目录枚举后被宿主删除。
     }
@@ -2771,13 +2774,19 @@ export async function enumerateAndSyncConversations({
       (a.groupLastModifiedMs || a.lastModifiedMs || 0)
   );
 
-  // 选定当前活跃根会话：若指定了有效 requestedConvId（支持根会话 ID 或子代理 ID）则优先使用，否则取最近修改的根会话
+  // 选定当前活跃根会话：若指定了有效 requestedConvId（支持根会话 ID 或子代理 ID）则优先使用，否则跳过空会话占位，取最近活跃或有步骤的根会话
+  const hasConversationActivity = (c) =>
+    Number(c?.totalStepCount || c?.stepCount || 0) > 0 ||
+    c?.status === 'CASCADE_RUN_STATUS_RUNNING' ||
+    (Array.isArray(c?.subagents) &&
+      c.subagents.some((s) => s?.status === 'CASCADE_RUN_STATUS_RUNNING'));
   const activeConvSummary =
     (reqLower &&
       (conversations.find((c) => c.cascadeId.toLowerCase() === reqLower) ||
         conversations.find((c) =>
           (c.subagents || []).some((s) => s.cascadeId.toLowerCase() === reqLower)
         ))) ||
+    conversations.find(hasConversationActivity) ||
     conversations[0] ||
     null;
   const safeReqId =
