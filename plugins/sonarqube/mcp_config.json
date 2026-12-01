@@ -1,0 +1,27 @@
+{
+  "mcpServers": {
+    "sonarqube": {
+      "command": "node",
+      "args": [
+        "${PLUGIN_ROOT}/server/main.ts"
+      ],
+      "env": {
+        "SONARQUBE_URL": "${SONARQUBE_URL}",
+        "SONARQUBE_TOKEN": "${SONARQUBE_TOKEN}"
+      },
+      "variables": [
+        {
+          "name": "SONARQUBE_URL",
+          "title": "SonarQube URL",
+          "description": "HTTPS base URL of your SonarQube server (for example https://sonarqube.example.com or https://sonarqube.example.com/sonar)."
+        },
+        {
+          "name": "SONARQUBE_TOKEN",
+          "title": "SonarQube Token",
+          "description": "User token generated in SonarQube (My Account > Security) with Browse permission on your projects.",
+          "link": "https://docs.sonarsource.com/sonarqube-server/user-guide/managing-tokens/"
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,28 @@
+{
+  "$schema": "https://antigravity.google/schemas/v1/plugin.json",
+  "name": "sonarqube",
+  "displayName": "SonarQube",
+  "version": "0.1.0",
+  "description": "Diagnose SonarQube 9.x analyses (quality gate, measures, per-file coverage, issues, rules, security hotspots, branches, and pull requests) through its read-only Web API.",
+  "logo": "assets/logo.svg",
+  "author": {
+    "name": "anderson-spider",
+    "url": "https://github.com/anderson-spider"
+  },
+  "homepage": "https://github.com/anderson-spider/spider-antigravity-mods/tree/main/plugins/sonarqube",
+  "repository": "https://github.com/anderson-spider/spider-antigravity-mods",
+  "license": "MIT",
+  "keywords": [
+    "sonarqube",
+    "quality-gate",
+    "coverage",
+    "static-analysis",
+    "security-hotspots",
+    "mcp"
+  ],
+  "suggestedPrompts": [
+    "Check why the SonarQube quality gate failed for this branch",
+    "Show per-file new coverage and uncovered lines for this pull request",
+    "List open SonarQube bugs and vulnerabilities and explain how to fix them"
+  ]
+}

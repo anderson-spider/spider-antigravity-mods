@@ -5,6 +5,7 @@ on:
     tags:
       - 'claude-agent-v*'
       - 'gitlab-v*'
+      - 'sonarqube-v*'
       - 'usage-monitor-v*'
   workflow_dispatch:
     inputs:
