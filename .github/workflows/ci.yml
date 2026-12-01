@@ -46,4 +46,4 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm --filter ios-device-hub test:e2e
+      - run: E2E_REQUIRE_SERVER=1 pnpm --filter ios-device-hub exec node --test --test-concurrency=2 'tests/e2e/*.test.ts'

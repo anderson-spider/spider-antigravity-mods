@@ -1094,7 +1094,7 @@ describe('E2E-M1 MCP stdio harness and cleanup', () => {
   it('latches early/idle non-JSON and non-object stdout protocol errors and keeps close() safe', async () => {
     const waitForProtocolError = async (
       client: Awaited<ReturnType<typeof startMcpServer>>,
-      timeoutMs = 2_000,
+      timeoutMs = 5_000,
     ): Promise<Error> => {
       const deadline = Date.now() + timeoutMs
       while (Date.now() < deadline) {

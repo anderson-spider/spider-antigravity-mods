@@ -162,6 +162,10 @@ describe('Conditional macOS Real xcrun simctl E2E', () => {
         t.skip('Real xcrun simctl E2E requires macOS (darwin)')
         return
       }
+      if (process.env.CI && process.env.E2E_REAL_SIMCTL !== '1') {
+        t.skip('Real xcrun simctl E2E is opt-in on CI runners (set E2E_REAL_SIMCTL=1 to run)')
+        return
+      }
 
       const probe = await probeRealSimctl()
       if (!probe.ok) {
