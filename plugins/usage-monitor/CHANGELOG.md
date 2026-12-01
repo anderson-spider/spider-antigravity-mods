@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.1.0 - 2026-12-01
+
+### Changed
+
+- **Current-Session-Scoped `aux_pane` (`mcp/ui-bridge-entry.mjs`, `ui/dashboard/`):** Scope the right side pane (`aux_pane`) exclusively to the current session while keeping the full multi-session dashboard in the left sidebar (`global`).
+  - Propagate host surface updates reactively via `window.mcpBridge.onSurfaceChange` and `uiStore.setSurface()`.
+  - Replace the multi-conversation dropdown in `.session-header` with a fixed `.session-current-title` label on `aux_pane`.
+  - Hide the cross-session **Usage** (`consumption`) tab and **Live Activity** (`live_tasks`) overview widget on `aux_pane`, redirect any `consumption` tab navigation on `aux_pane` to `overview`, and skip `scope=consumption-presets` background prefetches on `aux_pane`.
+
 ## 2.0.3 - 2026-12-01
 
 ### Changed

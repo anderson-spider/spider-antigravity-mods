@@ -59,7 +59,7 @@ export const TOOL_SPECS = Object.freeze([
     name: 'usage_monitor_dashboard',
     title: 'Usage Monitor',
     description:
-      'Open the Usage & Speed Monitor dashboard (side pane or full-page sidebar view) and return a concise summary of current session token usage, throughput, context allocation, and quota pools.',
+      'Open the Usage & Speed Monitor dashboard (full multi-session view in the left sidebar or current-session-focused view in the side pane) and return a concise summary of current session token usage, throughput, context allocation, and quota pools.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -70,7 +70,7 @@ export const TOOL_SPECS = Object.freeze([
         tab: {
           type: 'string',
           enum: ['overview', 'consumption', 'steps', 'settings'],
-          description: 'Optional dashboard tab to open.',
+          description: 'Optional dashboard tab to open (`consumption` applies to the full `global` sidebar view).',
         },
       },
       required: [],

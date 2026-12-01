@@ -1,4 +1,4 @@
-// MCP tool catalog: 3 model-visible tools (`claude_open` owns both aux_pane and global entrypoints)
+// MCP tool catalog: 3 model-visible tools (`claude_open` owns the `aux_pane` entrypoint)
 // and 6 app-only tools (`visibility: ['app']`) driving the interactive MCP App UI.
 import type { ToolInputs } from './inputs.ts'
 import { allOf, type SchemaFor } from './schema.ts'
@@ -10,10 +10,7 @@ const APP_ONLY_META = { ui: { visibility: ['app'] } } as const
 const OPEN_META = {
   ui: { resourceUri: APP_URI },
   'com.google.antigravity/ui': {
-    entrypoints: [
-      { type: 'aux_pane', title: 'Claude Agent' },
-      { type: 'global', title: 'Claude Agent' },
-    ],
+    entrypoints: [{ type: 'aux_pane', title: 'Claude Agent' }],
   },
 } as const
 
@@ -54,7 +51,7 @@ export const SPECS: readonly ToolSpec[] = [
     name: 'claude_open',
     title: 'Claude Agent',
     description:
-      'Open the interactive Claude Agent MCP App (side pane or full-page sidebar). When `prompt` is provided, ' +
+      'Open the interactive Claude Agent MCP App (side pane). When `prompt` is provided, ' +
       'starts an asynchronous Claude Code turn with no timeout in the chosen workspace (`cwd`) and opens the side pane ' +
       'for live streaming and permission approvals. By default (`replyToChat: true`), the side pane automatically posts ' +
       'Claude\'s completed reply back into this conversation so you can end your turn and wait. Preferred over `claude_ask` ' +

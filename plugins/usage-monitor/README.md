@@ -34,8 +34,8 @@ Usage & Speed Monitor tracks token throughput, latency, context allocation, quot
 
 ### Surfaces
 
-- **Left Sidebar (`global` MCP App):** Full-page dashboard (`usage_monitor_dashboard` → `ui://usage-monitor/dashboard.html`) accessible from **Plugins > Usage Monitor**.
-- **Right Side Pane (`aux_pane` MCP App):** Responsive auxiliary side-pane dashboard (`usage_monitor_dashboard` → `ui://usage-monitor/dashboard.html`) with automatic active-session tracking and optional agent-driven `{ conversationId?, tab? }` navigation.
+- **Left Sidebar (`global` MCP App):** Full-page multi-session dashboard (`usage_monitor_dashboard` → `ui://usage-monitor/dashboard.html`) accessible from **Plugins > Usage Monitor**, including the session switcher, cross-session **Live Activity**, and **Usage** (`7d`/`30d`/`All`) trend views.
+- **Right Side Pane (`aux_pane` MCP App):** Current-session-focused side-pane monitor (`usage_monitor_dashboard` → `ui://usage-monitor/dashboard.html`) displaying a fixed current-session header title and **Overview** (KPIs, **Session Health**, **Context Window**, **Available Quotas** without cross-session **Live Activity**), **Steps**, and **Settings** (with **Usage** trend views reserved for the full sidebar).
 - **Inline Chat Session Health Card (`usage_monitor_session_health`):** Compact in-chat MCP App diagnostic card (`ui://usage-monitor/health-card.html`) with live **Refresh** and capability-gated **Attach diagnosis to context** (`updateModelContext`), plus a concise plain-text summary for non-UI clients.
 - **Antigravity CLI (`agy` `statusLine`):** Single-line 24-bit ANSI status bar (`cli/statusline.mjs`, toggled via `/statusline` or **Settings > Structure > CLI Status Bar**) with a minimal `⚠ cache ×N` alert shown only during an active sustained cache collapse (streak ≥ 3).
 

@@ -1505,6 +1505,9 @@ export function selectConsumptionTimeRange(
  * 仅在进入「用量统计」视图时触发一次静默后台预取，拉齐全部 7 个预设区间到前端缓存以实现 0ms 瞬切。
  */
 export function prefetchConsumptionPresets() {
+  if (typeof window !== 'undefined' && window.mcpBridge?.getSurface?.() === 'aux_pane') {
+    return Promise.resolve(false);
+  }
   const prevTelemetry = telemetryStore.getState().telemetry;
   const currentRev = Number(prevTelemetry?.consumption?.revision || 0);
   if (currentRev > 0 && lastPrefetchedUsageRevision === currentRev && hasAllPresetRangesCached(currentRev)) {

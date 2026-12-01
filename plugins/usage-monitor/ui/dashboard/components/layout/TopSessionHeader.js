@@ -16,7 +16,7 @@ import {
   selectConversation,
   telemetryStore,
 } from '../../store/telemetryStore.js';
-import { uiStore } from '../../store/uiStore.js';
+import { isAuxPaneSurface, uiStore } from '../../store/uiStore.js';
 import { CustomSelect } from '../ui/CustomSelect.js';
 
 function formatConvOptionMeta(c) {
@@ -35,6 +35,13 @@ export const TopSessionHeader = defineComponent({
         void selectConversation(nextConvId);
       },
     });
+
+    const currentSessionTitleEl = h('span', {
+      className: 'session-current-title',
+      hidden: !isAuxPaneSurface(),
+      text: t('header.followLatest'),
+    });
+    patchAttr(convSelect.el, 'hidden', isAuxPaneSurface());
 
     const sshBadge = h('span', {
       className: 'endpoint-ssh-badge',
@@ -58,7 +65,7 @@ export const TopSessionHeader = defineComponent({
     );
 
     const headerRowEl = h('div', { className: 'session-header' }, [
-      h('div', { className: 'session-left' }, [convSelect.el]),
+      h('div', { className: 'session-left' }, [convSelect.el, currentSessionTitleEl]),
       h('div', { className: 'session-right' }, [sshBadge, statusTag, refreshBtn]),
     ]);
 
@@ -119,9 +126,17 @@ export const TopSessionHeader = defineComponent({
       }
     }
 
+    function syncSurfaceVisibility(uiSt = uiStore.getState()) {
+      const auxPane = isAuxPaneSurface(uiSt);
+      patchAttr(convSelect.el, 'hidden', auxPane);
+      patchAttr(currentSessionTitleEl, 'hidden', !auxPane);
+      return auxPane;
+    }
+
     function renderHeaderState() {
       const telSt = telemetryStore.getState();
       const uiSt = uiStore.getState();
+      const isAuxPane = syncSurfaceVisibility(uiSt);
       const telemetry = telSt.telemetry;
       if (!uiSt.monitorVisible) return;
 
@@ -162,41 +177,67 @@ export const TopSessionHeader = defineComponent({
         : convs[0]
           ? formatConvOptionMeta(convs[0])
           : '';
-      const options = [
-        {
-          value: '',
-          label: defaultOptLabel,
-          meta: defaultOptMeta,
-          ...(hostMatchedConv?.swarmTitle ? { title: hostMatchedConv.swarmTitle } : {}),
-        },
-        ...convs.map((c) => ({
-          value: c.cascadeId,
-          label: c.title || c.cascadeId.slice(0, 8),
-          meta: formatConvOptionMeta(c),
-          ...(c.swarmTitle && c.swarmTitle !== c.title
-            ? { title: `${c.title || c.cascadeId.slice(0, 8)} · ${c.swarmTitle}` }
-            : {}),
-        })),
-      ];
-      const lockedId = telSt.selectedConversationId;
-      if (lockedId && !convs.some((c) => c.cascadeId === lockedId)) {
-        const isLoadedLocked = actConv?.cascadeId === lockedId;
-        const lockedTitle =
-          isLoadedLocked && actConv?.title
-            ? actConv.title
-            : t('header.lockedSession', { id: String(lockedId).slice(0, 8) });
-        const lockedMeta = isLoadedLocked ? formatConvOptionMeta(actConv) : t('header.lockedMeta');
-        options.splice(1, 0, {
-          value: lockedId,
-          label: lockedTitle,
-          meta: lockedMeta,
+      if (isAuxPane) {
+        const currentTitle = actConv
+          ? routeMatch?.isChildRoute &&
+            routeMatch.childAgent &&
+            actConv.cascadeId === hostMatchedConv?.cascadeId &&
+            childRouteBadge
+            ? `${actConv.title || actConv.cascadeId?.slice(0, 8) || t('header.followLatest')} · ${childRouteBadge}`
+            : actConv.title || actConv.cascadeId?.slice(0, 8) || t('header.followLatest')
+          : hostMatchedConv
+            ? hostDisplayTitle
+            : convs[0]?.title || t('header.followLatest');
+        const currentMeta = actConv
+          ? formatConvOptionMeta(actConv)
+          : hostMatchedConv
+            ? formatConvOptionMeta(hostMatchedConv)
+            : convs[0]
+              ? formatConvOptionMeta(convs[0])
+              : '';
+        patchText(currentSessionTitleEl, currentTitle);
+        patchAttr(
+          currentSessionTitleEl,
+          'title',
+          currentMeta ? `${currentTitle} · ${currentMeta}` : currentTitle
+        );
+      } else {
+        const options = [
+          {
+            value: '',
+            label: defaultOptLabel,
+            meta: defaultOptMeta,
+            ...(hostMatchedConv?.swarmTitle ? { title: hostMatchedConv.swarmTitle } : {}),
+          },
+          ...convs.map((c) => ({
+            value: c.cascadeId,
+            label: c.title || c.cascadeId.slice(0, 8),
+            meta: formatConvOptionMeta(c),
+            ...(c.swarmTitle && c.swarmTitle !== c.title
+              ? { title: `${c.title || c.cascadeId.slice(0, 8)} · ${c.swarmTitle}` }
+              : {}),
+          })),
+        ];
+        const lockedId = telSt.selectedConversationId;
+        if (lockedId && !convs.some((c) => c.cascadeId === lockedId)) {
+          const isLoadedLocked = actConv?.cascadeId === lockedId;
+          const lockedTitle =
+            isLoadedLocked && actConv?.title
+              ? actConv.title
+              : t('header.lockedSession', { id: String(lockedId).slice(0, 8) });
+          const lockedMeta = isLoadedLocked ? formatConvOptionMeta(actConv) : t('header.lockedMeta');
+          options.splice(1, 0, {
+            value: lockedId,
+            label: lockedTitle,
+            meta: lockedMeta,
+          });
+        }
+        convSelect.setProps({
+          modelValue: telSt.selectedConversationId,
+          placeholder: t('header.followLatest'),
+          options,
         });
       }
-      convSelect.setProps({
-        modelValue: telSt.selectedConversationId,
-        placeholder: t('header.followLatest'),
-        options,
-      });
 
       const hasSubagents = Boolean(actConv?.hasSubagents || (actConv?.subagentCount || 0) > 0);
       const aggregated = actConv?.aggregated;
@@ -292,17 +333,22 @@ export const TopSessionHeader = defineComponent({
       },
       { immediate: false }
     );
+    const unsubSurface = uiStore.subscribe(
+      (st) => st.surface,
+      () => renderHeaderState()
+    );
 
     onCleanup(() => {
       unsubTelemetry();
       unsubI18n();
       unsubVisibility();
+      unsubSurface();
       convSelect.destroy();
     });
 
     return {
       el: headerEl,
-      refs: { convSelect, statusTag, refreshBtn },
+      refs: { convSelect, currentSessionTitleEl, statusTag, refreshBtn },
     };
   },
 });

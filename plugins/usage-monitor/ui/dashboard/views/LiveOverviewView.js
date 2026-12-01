@@ -15,7 +15,7 @@ import {
   DEFAULT_OVERVIEW_MODULES,
   normalizeOverviewModules,
 } from '../../../shared/settings-normalization.mjs';
-import { getVisibleMonitorView, uiStore } from '../store/uiStore.js';
+import { getVisibleMonitorView, getVisibleOverviewModules, uiStore } from '../store/uiStore.js';
 import { CustomScrollbar } from '../components/ui/CustomScrollbar.js';
 
 export { CTX_CHANNEL_DEFS } from '../components/widgets/ContextWindowWidget.js';
@@ -42,7 +42,10 @@ export const LiveOverviewView = defineComponent({
       containerEl: overviewInner,
       mode: 'overview',
       isVisibleFn: () => getVisibleMonitorView() === 'overview',
-      initialModuleKeys: DEFAULT_OVERVIEW_MODULES,
+      initialModuleKeys: getVisibleOverviewModules(
+        DEFAULT_OVERVIEW_MODULES,
+        uiStore.getState().surface
+      ),
     });
 
     const viewScrollbar = CustomScrollbar({
@@ -77,7 +80,10 @@ export const LiveOverviewView = defineComponent({
 
     function renderData(data) {
       if (!data) return;
-      const moduleKeys = normalizeOverviewModules(data.settings?.overviewModules);
+      const moduleKeys = getVisibleOverviewModules(
+        data.settings?.overviewModules,
+        uiStore.getState().surface
+      );
       const minuteTick = Math.floor(Date.now() / 30000);
       widgetHost.update({
         moduleKeys,
@@ -111,26 +117,37 @@ export const LiveOverviewView = defineComponent({
     );
 
     let prevCtxTarget = uiStore.getState().ctxInspectorAgentId;
+    let prevSurface = uiStore.getState().surface;
 
     const unsubView = uiStore.subscribe(
       (st) => ({
         activeView: getVisibleMonitorView(st),
         ctxInspectorAgentId: st.ctxInspectorAgentId,
+        surface: st.surface,
       }),
       (slice) => {
         const scopeChanged = slice.ctxInspectorAgentId !== prevCtxTarget;
+        const surfaceChanged = slice.surface !== prevSurface;
         prevCtxTarget = slice.ctxInspectorAgentId;
+        prevSurface = slice.surface;
 
         if (slice.activeView !== 'overview') {
           widgetHost.pauseTickers();
           stopCountdownTicker();
-          if (scopeChanged) isDirty = true;
+          if (scopeChanged || surfaceChanged) isDirty = true;
           return;
         }
         ensureCountdownTicker();
-        if ((isDirty || scopeChanged) && latestData) {
+        if (isDirty || scopeChanged || surfaceChanged) {
           isDirty = false;
-          renderData(latestData);
+          if (latestData) {
+            renderData(latestData);
+          } else {
+            widgetHost.update({
+              moduleKeys: getVisibleOverviewModules(DEFAULT_OVERVIEW_MODULES, slice.surface),
+              data: null,
+            });
+          }
         } else {
           widgetHost.resumeTickers();
         }
@@ -145,7 +162,10 @@ export const LiveOverviewView = defineComponent({
           // Refresh initial skeleton labels even before telemetry arrives
           if (!latestData) {
             widgetHost.update({
-              moduleKeys: DEFAULT_OVERVIEW_MODULES,
+              moduleKeys: getVisibleOverviewModules(
+                DEFAULT_OVERVIEW_MODULES,
+                uiStore.getState().surface
+              ),
               data: null,
             });
           }
@@ -155,7 +175,10 @@ export const LiveOverviewView = defineComponent({
           renderData(latestData);
         } else {
           widgetHost.update({
-            moduleKeys: DEFAULT_OVERVIEW_MODULES,
+            moduleKeys: getVisibleOverviewModules(
+              DEFAULT_OVERVIEW_MODULES,
+              uiStore.getState().surface
+            ),
             data: null,
           });
         }

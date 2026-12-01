@@ -12,7 +12,7 @@ import {
   selectConversation,
   telemetryStore,
 } from './store/telemetryStore.js';
-import { getViewTabs, uiStore } from './store/uiStore.js';
+import { getViewTabs, isAuxPaneSurface, uiStore } from './store/uiStore.js';
 import { TopSessionHeader } from './components/layout/TopSessionHeader.js';
 import { TopLongPillNav } from './components/ui/TopLongPillNav.js';
 import { LiveOverviewView } from './views/LiveOverviewView.js';
@@ -26,8 +26,9 @@ export const App = defineComponent({
     const sessionHeader = TopSessionHeader();
     const topPillNav = TopLongPillNav({
       modelValue: uiStore.getState().activeView,
-      items: getViewTabs(),
+      items: getViewTabs(uiStore.getState().surface),
       onUpdateModelValue: (nextView) => {
+        if (nextView === 'consumption' && isAuxPaneSurface()) return;
         uiStore.setState({ activeView: nextView });
       },
     });
@@ -66,7 +67,7 @@ export const App = defineComponent({
       );
       const stepCount = scopedConv?.stepCount ?? 0;
       topPillNav.setProps({
-        items: getViewTabs().map((tabItem) =>
+        items: getViewTabs(uiSt.surface).map((tabItem) =>
           tabItem.value === 'steps'
             ? { ...tabItem, badge: stepCount > 0 ? stepCount : '' }
             : tabItem
@@ -112,6 +113,11 @@ export const App = defineComponent({
       () => syncStepsBadge()
     );
 
+    const unsubSurface = uiStore.subscribe(
+      (st) => st.surface,
+      () => syncStepsBadge()
+    );
+
     const unsubI18n = i18nStore.subscribe(
       (st) => st.locale,
       () => {
@@ -125,7 +131,8 @@ export const App = defineComponent({
         ? window.mcpBridge.onToolNavigation((nav) => {
             if (!nav || typeof nav !== 'object') return;
             if (typeof nav.tab === 'string' && VALID_NAV_TABS.has(nav.tab)) {
-              uiStore.setState({ activeView: nav.tab });
+              const targetTab = nav.tab === 'consumption' && isAuxPaneSurface() ? 'overview' : nav.tab;
+              uiStore.setState({ activeView: targetTab });
             }
             if (typeof nav.conversationId === 'string' && nav.conversationId.trim()) {
               void selectConversation(nav.conversationId.trim());
@@ -138,6 +145,7 @@ export const App = defineComponent({
       unsubUi();
       unsubStepCount();
       unsubScopeBadge();
+      unsubSurface();
       unsubI18n();
       sessionHeader.destroy();
       topPillNav.destroy();
