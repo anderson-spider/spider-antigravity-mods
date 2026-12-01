@@ -21,7 +21,7 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm check
-      - name: Package plugins (smoke check)
+      - name: Package plugins and build catalog site (smoke check)
         run: |
           mkdir -p /tmp/ci-packages
           for dir in plugins/*/; do
@@ -29,4 +29,6 @@ jobs:
             node scripts/package-plugin.mjs "$plugin" --out-dir /tmp/ci-packages --json
           done
           (cd /tmp/ci-packages && sha256sum -c *.sha256)
-          rm -rf /tmp/ci-packages
+          node scripts/build-catalog.mjs --artifacts-dir /tmp/ci-packages --out-dir /tmp/ci-site
+          node scripts/build-site.mjs --out-dir /tmp/ci-site --plugins-dir plugins
+          rm -rf /tmp/ci-packages /tmp/ci-site

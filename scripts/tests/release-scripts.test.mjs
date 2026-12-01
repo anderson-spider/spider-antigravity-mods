@@ -8,6 +8,7 @@ import { afterEach, describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import { buildCatalog, extractReleaseNotes } from '../build-catalog.mjs';
+import { buildSite, extractScreenshotsFromReadme, readPngDimensions } from '../build-site.mjs';
 import { checkVersions } from '../check-versions.mjs';
 import { packagePlugin, rewriteReadmeScreenshotLinks } from '../package-plugin.mjs';
 
@@ -544,5 +545,132 @@ describe('check-versions.mjs', () => {
     const res = checkVersions({ rootDir });
     assert.equal(res.ok, false);
     assert.ok(res.errors.some((e) => e.includes('not valid strict SemVer')));
+  });
+});
+
+function createSyntheticPng(width, height) {
+  const buf = Buffer.alloc(33);
+  Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).copy(buf, 0);
+  buf.writeUInt32BE(13, 8);
+  buf.write('IHDR', 12, 'ascii');
+  buf.writeUInt32BE(width, 16);
+  buf.writeUInt32BE(height, 20);
+  return buf;
+}
+
+describe('build-site.mjs', () => {
+  it('reads PNG dimensions from IHDR and extracts README screenshots with captions', () => {
+    const dir = makeTempDir('site-png-');
+    const pngPath = join(dir, 'sample.png');
+    writeFileSync(pngPath, createSyntheticPng(1440, 900));
+    assert.deepEqual(readPngDimensions(pngPath), { width: 1440, height: 900 });
+
+    const readme = [
+      '# Demo',
+      '![Overview UI](./assets/screenshots/overview.png)',
+      '*Live **overview** with `metrics`.*',
+      '',
+      '![Second](assets/screenshots/second.png)',
+    ].join('\n');
+
+    assert.deepEqual(extractScreenshotsFromReadme(readme), [
+      {
+        file: 'overview.png',
+        alt: 'Overview UI',
+        caption: 'Live overview with metrics.',
+      },
+      {
+        file: 'second.png',
+        alt: 'Second',
+        caption: '',
+      },
+    ]);
+  });
+
+  it('builds index.html, static assets, logos, screenshots, and escapes XSS safely', () => {
+    const rootDir = makeTempDir('site-fixture-');
+    const pkgsDir = makeTempDir('site-pkgs-');
+    const outDir = makeTempDir('site-out-');
+    createValidRepoFixture(rootDir);
+
+    // Replace dummy png strings with valid PNG IHDR headers and test XSS escaping in description
+    writeFileSync(join(rootDir, 'plugins/usage-monitor/assets/screenshots/dashboard-overview.png'), createSyntheticPng(2560, 1760));
+    writeFileSync(join(rootDir, 'plugins/claude-agent/assets/screenshots/session-monitor.png'), createSyntheticPng(2560, 1600));
+    writeFileSync(join(rootDir, 'plugins/claude-agent/assets/screenshots/permission-approval.png'), createSyntheticPng(2560, 1600));
+    writeFileSync(
+      join(rootDir, 'plugins/alpha-plugin/plugin.json'),
+      JSON.stringify({
+        name: 'alpha-plugin',
+        version: '0.1.3',
+        description: 'Safe <script>alert(1)</script> description',
+      })
+    );
+
+    for (const name of ['usage-monitor', 'claude-agent', 'alpha-plugin']) {
+      packagePlugin({ pluginName: name, rootDir, outDir: pkgsDir });
+    }
+    buildCatalog({
+      artifactsDir: pkgsDir,
+      outDir,
+      pluginsDir: join(rootDir, 'plugins'),
+      repo: 'anderson-spider/spider-antigravity-mods',
+      updatedAt: '2026-12-01T12:00:00.000Z',
+    });
+
+    const res = buildSite({
+      outDir,
+      pluginsDir: join(rootDir, 'plugins'),
+      siteDir: join(REPO_ROOT, 'site'),
+      repo: 'anderson-spider/spider-antigravity-mods',
+    });
+
+    assert.equal(res.pluginsCount, 3);
+    assert.ok(existsSync(join(outDir, 'index.html')));
+    assert.ok(existsSync(join(outDir, 'styles.css')));
+    assert.ok(existsSync(join(outDir, 'app.js')));
+    assert.ok(existsSync(join(outDir, 'favicon.svg')));
+    assert.ok(existsSync(join(outDir, 'assets/logos/usage-monitor.svg')));
+    assert.ok(existsSync(join(outDir, 'assets/screenshots/usage-monitor/dashboard-overview.png')));
+
+    const html = readFileSync(res.indexPath, 'utf8');
+    assert.ok(!html.includes('—'), 'Generated HTML must not contain em-dashes');
+    assert.ok(!html.includes('<script>alert(1)</script>'), 'Descriptions must be HTML-escaped');
+    assert.ok(html.includes('&lt;script&gt;alert(1)&lt;/script&gt;'));
+    assert.ok(html.includes('width="2560" height="1760"'));
+    assert.equal((html.match(/fetchpriority="high"/g) || []).length, 1);
+    assert.ok(html.includes('./marketplace.json'));
+    assert.ok(html.includes('./updates.json'));
+    assert.ok(html.includes('agy plugin install https://github.com/anderson-spider/spider-antigravity-mods/tree/usage-monitor-v2.0.2/plugins/usage-monitor'));
+  });
+
+  it('supports --local mode and empty plugin catalogs gracefully', () => {
+    const outLocal = makeTempDir('site-local-');
+    const localRes = buildSite({
+      outDir: outLocal,
+      pluginsDir: join(REPO_ROOT, 'plugins'),
+      siteDir: join(REPO_ROOT, 'site'),
+      local: true,
+    });
+    assert.equal(localRes.pluginsCount, 4);
+    assert.ok(existsSync(join(outLocal, 'marketplace.json')));
+    assert.ok(existsSync(join(outLocal, 'updates.json')));
+
+    const emptyOut = makeTempDir('site-empty-');
+    writeFileSync(
+      join(emptyOut, 'marketplace.json'),
+      JSON.stringify({ name: 'empty-repo', owner: { name: 'owner', url: 'https://github.com/owner' }, plugins: [] })
+    );
+    writeFileSync(
+      join(emptyOut, 'updates.json'),
+      JSON.stringify({ schemaVersion: 1, updatedAt: '2026-12-01T00:00:00.000Z', repository: 'owner/empty-repo', plugins: {} })
+    );
+    const emptyRes = buildSite({
+      outDir: emptyOut,
+      pluginsDir: join(REPO_ROOT, 'plugins'),
+      siteDir: join(REPO_ROOT, 'site'),
+    });
+    assert.equal(emptyRes.pluginsCount, 0);
+    const emptyHtml = readFileSync(emptyRes.indexPath, 'utf8');
+    assert.ok(emptyHtml.includes('No plugin releases published yet.'));
   });
 });
