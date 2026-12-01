@@ -115,7 +115,7 @@ export const TopLongPillNav = defineComponent({
         const hasBadge = item.badge !== undefined && item.badge !== null && item.badge !== '';
         if (hasBadge) {
           patchAttr(entry.badgeEl, 'hidden', false);
-          patchText(entry.badgeEl, `(${item.badge})`);
+          patchText(entry.badgeEl, String(item.badge));
         } else {
           patchAttr(entry.badgeEl, 'hidden', true);
         }

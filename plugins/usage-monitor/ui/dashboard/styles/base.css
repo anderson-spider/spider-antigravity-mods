@@ -101,6 +101,8 @@ html[data-mcp-app="true"] .app-shell {
   gap: 0;
   flex-shrink: 0;
   background: var(--surface-bg);
+  container-type: inline-size;
+  container-name: deck;
 }
 
 .viewport-stage {

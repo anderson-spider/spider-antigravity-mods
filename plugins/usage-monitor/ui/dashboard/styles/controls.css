@@ -235,7 +235,17 @@
 
 .pill-tab:focus-visible {
   outline: 2px solid var(--ring-primary);
-  outline-offset: -2px;
+  outline-offset: -3px;
+  border-radius: 5px;
+}
+
+@container deck (min-width: 680px) {
+  .long-pill-nav {
+    grid-template-columns: repeat(var(--pill-count, 4), minmax(0, 148px));
+  }
+  .pill-glider {
+    width: 148px;
+  }
 }
 
 .pill-tab .svg-icon {

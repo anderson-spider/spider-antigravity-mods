@@ -1,5 +1,16 @@
 # Changelog
 
+## 2.2.1 - 2026-12-01
+
+### Fixed
+
+- **Wide-Viewport Grid Row Spacing & Alignment (`views-overview.css`, `views-consumption.css`, `views-settings.css`):** Added `align-content: start` to `.overview-modules-host` and `.cons-panels-layout` so stretching to full `CustomScrollbar` height no longer introduces tall vertical voids between grid rows, changed side-by-side rows (`Context Window` + `Available Quotas` and `Top Models` + `Client Sources`) to equal-height `align-items: stretch`, added a vertical column divider inside `Session Health` at wide widths, and removed fixed `max-inline-size` centering caps so cards align edge-to-edge with the header and tab bar.
+- **Wide-Deck Navigation Tabs (`base.css`, `controls.css`, `TopLongPillNav.js`):** Left-clustered the wide-viewport tab strip (`148px` columns under `@container deck (min-width: 680px)`) to match `gitlab`, removed parentheses from the Steps count badge (`169`), and added inset focus-visible geometry.
+
+### Changed
+
+- **Refreshed Storefront Screenshots (`plugins/usage-monitor/assets/screenshots/`):** Captured updated 2x dark-theme PNG previews directly from the `2.2.1` MCP App bundles.
+
 ## 2.2.0 - 2026-12-01
 
 ### Changed

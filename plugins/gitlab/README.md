@@ -4,14 +4,14 @@ Work on GitLab merge requests, comments, draft notes, pipelines, jobs, and label
 
 ## Preview
 
-![GitLab MR Dashboard showing the multi-project merge request list and Summary tab](./assets/screenshots/mr-dashboard-summary.png)
-*Master-detail MR Dashboard (`Summary` tab): multi-project MR queue with CI and review status on the left, merge readiness, `2/2` approvals, worktree checkout badge, Markdown description, and pipeline jobs on the right.*
+![GitLab MR Dashboard showing the multi-project merge request list, Summary tab, failing CI job log, and agent handoffs](./assets/screenshots/mr-dashboard-summary.png)
+*Master-detail MR Dashboard (`Summary` tab): multi-project MR queue with CI and review status on the left; `!418` readiness (`1/2` approvals, merge conflicts, failing pipeline), Markdown description, auto-loaded failing CI job log (`integration:webhook-retries`) with `Fix`/`Add to chat`/`Retry`, and agent handoff bar (`Review MR`, `Resolve conflicts`, `Fix pipeline`, `Address 2`, `Attach`) on the right.*
 
-![GitLab MR Dashboard Code tab with path-compressed file tree, unified diff, inline thread, and draft note](./assets/screenshots/mr-code-diff.png)
-*Code review (`Code` tab): path-compressed changed-files tree with `Viewed` progress tracking, syntax-highlighted unified diff, inline discussion thread, and private draft note.*
+![GitLab MR Dashboard Code tab with path-compressed file tree, Viewed progress buttons, and unified diff](./assets/screenshots/mr-code-diff.png)
+*Code review (`Code` tab): path-compressed changed-files tree (`src (2)`, `tests (1)`) with `Viewed` progress buttons and syntax-highlighted unified diff hunks.*
 
-![GitLab MR Dashboard Discussions tab with draft review banner, unresolved thread, and resolved thread](./assets/screenshots/mr-discussions.png)
-*Threaded review (`Discussions` tab): private draft notes queued for batch publishing alongside unresolved and resolved `file:line` threads.*
+![GitLab MR Dashboard Discussions tab with draft review banner, filter and sort bar, and unresolved threads](./assets/screenshots/mr-discussions.png)
+*Threaded review (`Discussions` tab): private draft review banner, `Bot`/`Resolved` filter (`2 hidden`) with `Newest first` sort, and unresolved `file:line` threads with `Fix`, `Resolve`, and `Add to chat` actions.*
 
 ## Features
 
