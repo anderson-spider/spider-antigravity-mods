@@ -86,7 +86,15 @@ export const TopLongPillNav = defineComponent({
           );
           entry = { btn, labelEl, badgeEl };
           tabButtons.set(item.value, entry);
-          navEl.appendChild(btn);
+        }
+
+        const expectedChild = navEl.children?.[index + 1] || null;
+        if (expectedChild !== entry.btn) {
+          if (typeof navEl.insertBefore === 'function') {
+            navEl.insertBefore(entry.btn, expectedChild);
+          } else {
+            navEl.appendChild(entry.btn);
+          }
         }
 
         patchText(entry.labelEl, item.label);

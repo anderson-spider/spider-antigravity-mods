@@ -14,10 +14,10 @@ Interactive [Claude Code](https://docs.anthropic.com/en/docs/claude-code/overvie
 
 ## Features
 
-- **Live Session Monitor (`aux_pane` & `global`)**: Agent-driven console for observing Antigravity-dispatched Claude Code runs with streaming Markdown responses, auto-collapsing thought disclosures, collapsible prompt/plan disclosures, grouped tool call timelines, inline unified diffs, on-demand **Load earlier messages** for long histories, and a Touched Files popover that opens files directly in Antigravity (`com.google.antigravity/toggle-aux-pane`).
+- **Live Session Monitor (`aux_pane`)**: Agent-driven console for observing Antigravity-dispatched Claude Code runs with streaming Markdown responses, auto-collapsing thought disclosures, collapsible prompt/plan disclosures, grouped tool call timelines, inline unified diffs, on-demand **Load earlier messages** for long histories, and a Touched Files popover that opens files directly in Antigravity (`com.google.antigravity/toggle-aux-pane`).
 - **Interactive Permission & Session Controls**: Live `session/request_permission` approval cards, cross-session pending-approval alert banner when another session pauses for input, `Stop` cancellation, context window usage meter, and an Options popover for ACP mode (`auto` by default, or `bypassPermissions` with warning), model (`opus` by default when supported, falling back to the agent's default model), reasoning effort (`high` by default when supported), session config options, and a **Save as default** action (excluding `bypassPermissions`).
 - **Antigravity Agent Bridge**:
-  - `claude_open`: Opens the side pane / sidebar monitor or dispatches an asynchronous task with `prompt` (no timeout). Defaults to `auto` mode, `opus` model, and `high` effort (supports `mode: "auto"` or `mode: "bypassPermissions"`). By default (`replyToChat: true`), the open side pane automatically delivers Claude's completed reply back to the Antigravity conversation via `ext-apps` `sendMessage` so the agent resumes automatically.
+  - `claude_open`: Opens the side pane monitor or dispatches an asynchronous task with `prompt` (no timeout). Defaults to `auto` mode, `opus` model, and `high` effort (supports `mode: "auto"` or `mode: "bypassPermissions"`). By default (`replyToChat: true`), the open side pane automatically delivers Claude's completed reply back to the Antigravity conversation via `ext-apps` `sendMessage` so the agent resumes automatically.
   - `claude_ask`: Synchronous consultation in `auto` mode for quick questions (auto-declines interactive permission prompts so it never hangs; defaults to `opus` with `high` effort). Ephemeral one-shot `claude_ask` sessions are archived automatically after completion.
   - `claude_session`: List (with optional `includeArchived`), inspect (`get`), `wait` (up to 60s without cancelling the turn), or `cancel` sessions.
   - UI handoff actions to attach session summaries to your next Antigravity message (`updateModelContext`) or post directly to chat (`sendMessage`).
@@ -44,7 +44,7 @@ agy plugin install https://github.com/anderson-spider/spider-antigravity-mods/tr
 
 | Tool | Visibility | Purpose |
 | :--- | :--- | :--- |
-| `claude_open` | Model & UI entrypoints | Open the Claude Agent panel (`aux_pane` / `global`) or dispatch an async `prompt` with optional `replyToChat` (default `true`). |
+| `claude_open` | Model & UI entrypoints | Open the Claude Agent side pane (`aux_pane`) or dispatch an async `prompt` with optional `replyToChat` (default `true`). |
 | `claude_ask` | Model | Synchronous consultation in `auto` mode for quick questions (auto-declines interactive permission prompts; defaults to `opus` + `high` effort). |
 | `claude_session` | Model | `list`, `get`, `wait` (non-cancelling), or `cancel` Claude Agent sessions. |
 | `claude_ui_*` | App-only (`visibility: ['app']`) | Internal bootstrap, session lifecycle, prompt/cancel, permissions, long-polling, and fs autocomplete. |

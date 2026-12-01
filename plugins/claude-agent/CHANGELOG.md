@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.7.0] - 2026-12-01
+
+### Changed
+
+- Removed the `global` left-sidebar entrypoint from `claude_open` so Claude Agent opens exclusively in the conversation-scoped `aux_pane` side pane where auto-reply delivery (`replyToChat`), **To Chat** / **Attach**, and **Touched Files** preview (`com.google.antigravity/toggle-aux-pane`) are supported.
+
 ## [0.6.1] - 2026-11-30
 
 ### Changed

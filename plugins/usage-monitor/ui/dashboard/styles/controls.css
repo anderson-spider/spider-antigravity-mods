@@ -45,6 +45,24 @@
   min-width: 0;
 }
 
+.session-current-title {
+  display: block;
+  flex: 1;
+  min-width: 0;
+  padding: 2px 6px;
+  color: var(--text-primary);
+  font-size: var(--fs-base);
+  font-weight: 500;
+  line-height: calc(20px * var(--ui-font-scale, 1));
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.session-current-title[hidden] {
+  display: none !important;
+}
+
 .session-right {
   display: flex;
   align-items: center;

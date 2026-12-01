@@ -6,6 +6,7 @@ import { App } from './App.js';
 import { applyAppearanceToRoot } from './core/appearance.js';
 import { setHostLocaleHint, setI18nLanguage } from './i18n/index.js';
 import { startAsyncTelemetryLoop, telemetryStore } from './store/telemetryStore.js';
+import { setSurface } from './store/uiStore.js';
 
 async function bootstrapApp(mountTarget = document.getElementById('app-root')) {
   if (!mountTarget) return null;
@@ -19,6 +20,16 @@ async function bootstrapApp(mountTarget = document.getElementById('app-root')) {
     typeof window !== 'undefined' && typeof window.mcpBridge?.onHostLocaleChange === 'function'
       ? window.mcpBridge.onHostLocaleChange((locale) => {
           setHostLocaleHint(locale);
+        })
+      : null;
+
+  if (typeof window !== 'undefined' && typeof window.mcpBridge?.getSurface === 'function') {
+    setSurface(window.mcpBridge.getSurface());
+  }
+  const unsubSurface =
+    typeof window !== 'undefined' && typeof window.mcpBridge?.onSurfaceChange === 'function'
+      ? window.mcpBridge.onSurfaceChange((surface) => {
+          setSurface(surface);
         })
       : null;
 
@@ -79,6 +90,7 @@ async function bootstrapApp(mountTarget = document.getElementById('app-root')) {
     appInstance,
     stopPolling: () => {
       unsubHostLocale?.();
+      unsubSurface?.();
       hostThemeObserver?.disconnect?.();
       colorSchemeMql?.removeEventListener?.('change', onHostThemeChange);
       unsubAppearance();

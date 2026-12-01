@@ -39,6 +39,7 @@ let currentSurface = 'global';
 let latestHostLocale = '';
 
 const hostLocaleListeners = new Set();
+const surfaceListeners = new Set();
 const toolNavListeners = new Set();
 let bufferedNavigation = null;
 let pendingInputNavSig = '';
@@ -144,6 +145,13 @@ const readyPromise = app
         : 'global';
     if (typeof document !== 'undefined' && document.documentElement) {
       document.documentElement.setAttribute('data-surface', currentSurface);
+    }
+    for (const cb of [...surfaceListeners]) {
+      try {
+        cb(currentSurface);
+      } catch {
+        // Isolate listener errors
+      }
     }
     applyHostContext(app.getHostContext());
   })
@@ -306,6 +314,19 @@ function onHostLocaleChange(cb) {
   };
 }
 
+function onSurfaceChange(cb) {
+  if (typeof cb !== 'function') return () => {};
+  surfaceListeners.add(cb);
+  try {
+    cb(currentSurface);
+  } catch {
+    // Isolate subscriber errors
+  }
+  return () => {
+    surfaceListeners.delete(cb);
+  };
+}
+
 if (typeof window !== 'undefined') {
   const bridge = {
     fetch: mcpAppFetch,
@@ -313,6 +334,7 @@ if (typeof window !== 'undefined') {
     getHostCapabilities: () => currentHostCapabilities,
     getHostContext: () => currentHostContext,
     getSurface: () => currentSurface,
+    onSurfaceChange,
     onToolNavigation,
     onHostLocaleChange,
   };

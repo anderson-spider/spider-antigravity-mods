@@ -126,7 +126,9 @@ test('MCP server exposes entrypoints, app-only visibility, ui:// resource, and e
     result: { tools: { name: string; inputSchema?: { properties?: { mode?: { enum?: string[] } } }; _meta?: Record<string, unknown> }[] }
   }
   const openTool = toolsResp.result.tools.find(tool => tool.name === 'claude_open')
-  assert.ok(openTool?._meta?.['com.google.antigravity/ui'])
+  assert.deepEqual(openTool?._meta?.['com.google.antigravity/ui'], {
+    entrypoints: [{ type: 'aux_pane', title: 'Claude Agent' }],
+  })
   assert.deepEqual(openTool?.inputSchema?.properties?.mode?.enum, ['auto', 'bypassPermissions'])
   const uiTools = toolsResp.result.tools.filter(tool => tool.name.startsWith('claude_ui_'))
   assert.equal(uiTools.length, 6)
