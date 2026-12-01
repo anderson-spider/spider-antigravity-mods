@@ -52,24 +52,24 @@ function createValidRepoFixture(rootDir) {
       '',
       '| Plugin | Version | Description |',
       '| :--- | :--- | :--- |',
-      '| [`batch-tools`](./plugins/batch-tools) | `0.1.3` | Batch tools |',
+      '| [`alpha-plugin`](./plugins/alpha-plugin) | `0.1.3` | Alpha plugin |',
       '| [`claude-agent`](./plugins/claude-agent) | `0.6.1` | Claude Agent |',
       '| [`usage-monitor`](./plugins/usage-monitor) | `2.0.2` | Usage Monitor |',
       '',
     ].join('\n')
   );
 
-  // 1. batch-tools fixture (dynamic SERVER_VERSION)
+  // 1. alpha-plugin fixture (dynamic SERVER_VERSION)
   writeFile(
-    join(rootDir, 'plugins/batch-tools/plugin.json'),
-    JSON.stringify({ name: 'batch-tools', version: '0.1.3', description: 'Batch tools desc' })
+    join(rootDir, 'plugins/alpha-plugin/plugin.json'),
+    JSON.stringify({ name: 'alpha-plugin', version: '0.1.3', description: 'Alpha plugin desc' })
   );
   writeFile(
-    join(rootDir, 'plugins/batch-tools/CHANGELOG.md'),
+    join(rootDir, 'plugins/alpha-plugin/CHANGELOG.md'),
     '# Changelog\n\n## 0.1.3 - 2026-11-30\n\n- Dynamic version.\n'
   );
   writeFile(
-    join(rootDir, 'plugins/batch-tools/server/mcp.ts'),
+    join(rootDir, 'plugins/alpha-plugin/server/mcp.ts'),
     "import { readFileSync } from 'node:fs';\nexport const SERVER_VERSION = JSON.parse(readFileSync(new URL('../plugin.json', import.meta.url), 'utf8')).version ?? '0.0.0';\n"
   );
 
@@ -319,11 +319,11 @@ describe('package-plugin.mjs', () => {
     const outDir = makeTempDir('pkg-cli-out-');
     const stdout = execFileSync(
       process.execPath,
-      [join(SCRIPTS_DIR, 'package-plugin.mjs'), 'batch-tools', '--out-dir', outDir, '--json'],
+      [join(SCRIPTS_DIR, 'package-plugin.mjs'), 'gitlab', '--out-dir', outDir, '--json'],
       { cwd: REPO_ROOT, encoding: 'utf8' }
     );
     const meta = JSON.parse(stdout);
-    assert.equal(meta.name, 'batch-tools');
+    assert.equal(meta.name, 'gitlab');
     assert.ok(existsSync(meta.zipPath));
     assert.ok(existsSync(meta.sha256Path));
     assert.ok(meta.bytes > 0);
@@ -344,7 +344,7 @@ describe('build-catalog.mjs', () => {
     createValidRepoFixture(rootDir);
 
     // Package in reverse alphabetical order to verify sorting
-    for (const name of ['usage-monitor', 'claude-agent', 'batch-tools']) {
+    for (const name of ['usage-monitor', 'claude-agent', 'alpha-plugin']) {
       packagePlugin({ pluginName: name, rootDir, outDir: pkgsDir });
     }
 
@@ -364,13 +364,13 @@ describe('build-catalog.mjs', () => {
     });
     assert.deepEqual(
       marketplace.plugins.map((p) => p.name),
-      ['batch-tools', 'claude-agent', 'usage-monitor']
+      ['alpha-plugin', 'claude-agent', 'usage-monitor']
     );
     assert.equal(marketplace.plugins[0].version, '0.1.3');
-    assert.equal(marketplace.plugins[0].description, 'Batch tools desc');
+    assert.equal(marketplace.plugins[0].description, 'Alpha plugin desc');
     assert.equal(
       marketplace.plugins[0].source.url,
-      'https://github.com/anderson-spider/spider-antigravity-mods/releases/download/batch-tools-v0.1.3/batch-tools-0.1.3.zip'
+      'https://github.com/anderson-spider/spider-antigravity-mods/releases/download/alpha-plugin-v0.1.3/alpha-plugin-0.1.3.zip'
     );
     assert.match(marketplace.plugins[0].source.sha256, /^[0-9a-f]{64}$/);
 
@@ -398,7 +398,7 @@ describe('build-catalog.mjs', () => {
 
     const longBullet = `- ${'word '.repeat(260)}🚀`;
     writeFile(
-      join(rootDir, 'plugins/batch-tools/CHANGELOG.md'),
+      join(rootDir, 'plugins/alpha-plugin/CHANGELOG.md'),
       `# Changelog\n\n## 0.1.3 - 2026-11-30\n\n${longBullet}\n\n## 0.1.2\n\n- Old.\n`
     );
 
@@ -414,11 +414,11 @@ describe('build-catalog.mjs', () => {
           sha256: 'a'.repeat(64),
         },
         {
-          name: 'batch-tools',
+          name: 'alpha-plugin',
           version: '0.1.3',
-          tag: 'batch-tools-v0.1.3',
-          downloadUrl: 'https://example.com/batch-tools-0.1.3.zip',
-          releaseUrl: 'https://example.com/releases/batch-tools-v0.1.3',
+          tag: 'alpha-plugin-v0.1.3',
+          downloadUrl: 'https://example.com/alpha-plugin-0.1.3.zip',
+          releaseUrl: 'https://example.com/releases/alpha-plugin-v0.1.3',
           sha256: 'b'.repeat(64),
         },
       ])
@@ -441,11 +441,11 @@ describe('build-catalog.mjs', () => {
     const marketplace = JSON.parse(readFileSync(join(outDir, 'marketplace.json'), 'utf8'));
     assert.deepEqual(
       marketplace.plugins.map((p) => p.name),
-      ['batch-tools', 'claude-agent']
+      ['alpha-plugin', 'claude-agent']
     );
 
     const updates = JSON.parse(readFileSync(join(outDir, 'updates.json'), 'utf8'));
-    const notes = updates.plugins['batch-tools'].releaseNotes;
+    const notes = updates.plugins['alpha-plugin'].releaseNotes;
     assert.ok(notes.length <= 1000);
     assert.ok(notes.endsWith('...'));
 
@@ -480,7 +480,7 @@ describe('check-versions.mjs', () => {
 
     // Introduce multiple distinct mismatches
     writeFile(
-      join(rootDir, 'plugins/batch-tools/CHANGELOG.md'),
+      join(rootDir, 'plugins/alpha-plugin/CHANGELOG.md'),
       '# Changelog\n\n## 0.1.2 - 2026-11-28\n\n- Old top heading.\n\n## 0.1.3\n\n- Buried.\n'
     );
     writeFile(
@@ -488,7 +488,7 @@ describe('check-versions.mjs', () => {
       [
         '| Plugin | Version | Description |',
         '| :--- | :--- | :--- |',
-        '| [`batch-tools`](./plugins/batch-tools) | `0.1.2` | Batch tools |',
+        '| [`alpha-plugin`](./plugins/alpha-plugin) | `0.1.2` | Alpha plugin |',
         '| [`claude-agent`](./plugins/claude-agent) | `0.6.1` | Claude Agent |',
         '| [`usage-monitor`](./plugins/usage-monitor) | `2.0.2` | Usage Monitor |',
       ].join('\n')
@@ -516,8 +516,8 @@ describe('check-versions.mjs', () => {
 
     const res = checkVersions({ rootDir });
     assert.equal(res.ok, false);
-    assert.ok(res.errors.some((e) => e.includes('[batch-tools] CHANGELOG.md')));
-    assert.ok(res.errors.some((e) => e.includes('[batch-tools] root README.md')));
+    assert.ok(res.errors.some((e) => e.includes('[alpha-plugin] CHANGELOG.md')));
+    assert.ok(res.errors.some((e) => e.includes('[alpha-plugin] root README.md')));
     assert.ok(res.errors.some((e) => e.includes('[claude-agent] server/mcp.ts')));
     assert.ok(res.errors.some((e) => e.includes('[claude-agent] server/session-manager.ts')));
     assert.ok(res.errors.some((e) => e.includes('[claude-agent] ui/src/components/App.tsx')));
@@ -537,8 +537,8 @@ describe('check-versions.mjs', () => {
     const rootDir = makeTempDir('cv-semver-');
     createValidRepoFixture(rootDir);
     writeFile(
-      join(rootDir, 'plugins/batch-tools/plugin.json'),
-      JSON.stringify({ name: 'batch-tools', version: 'v0.1.3', description: 'Bad' })
+      join(rootDir, 'plugins/alpha-plugin/plugin.json'),
+      JSON.stringify({ name: 'alpha-plugin', version: 'v0.1.3', description: 'Bad' })
     );
 
     const res = checkVersions({ rootDir });
