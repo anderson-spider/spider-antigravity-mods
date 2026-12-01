@@ -590,6 +590,10 @@ export const I18N_MESSAGES_PT_BR = Object.freeze({
   'settings.oth.resetConfirmBtn': 'Clique novamente para confirmar',
   'settings.oth.resettingBtn': 'Restaurando…',
   'settings.oth.resetAllDone': 'Todas as preferências foram restauradas',
+  'settings.oth.aboutTitle': 'Sobre e créditos',
+  'settings.oth.aboutLicense': 'Licenciado sob GNU GPL v3.0 only (GPL-3.0-only).',
+  'settings.oth.aboutUpstream':
+    'Adaptado de yuhuan-dev/antigravity-usage-monitor · Heurísticas do Session Health adaptadas de INK-Q/agy-fast (MIT).',
 
   // Structured Live Activity Actions
   'live.act.run_command': 'Executar comando',

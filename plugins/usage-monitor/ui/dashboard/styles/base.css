@@ -58,6 +58,11 @@ button:focus:not(:focus-visible) {
   outline: none;
 }
 
+:where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--ring-primary);
+  outline-offset: 1px;
+}
+
 input[type="number"] {
   appearance: textfield;
   -moz-appearance: textfield;
@@ -77,32 +82,25 @@ input[type="number"]::-webkit-outer-spin-button {
   height: 100dvh;
   max-height: 100dvh;
   margin: 0;
-  padding: var(--space-3) var(--space-4);
-  gap: var(--space-3);
+  padding: 0;
+  gap: 0;
+  background: var(--surface-bg);
   overflow: hidden;
   position: relative;
 }
 
 html[data-standalone="true"] .app-shell,
 html[data-mcp-app="true"] .app-shell {
-  max-width: 1040px;
-  margin: 0 auto;
-}
-
-@media (min-width: 980px) {
-  html[data-standalone="true"] .app-shell,
-  html[data-mcp-app="true"] .app-shell {
-    padding: var(--space-4) var(--space-5);
-    border-left: 1px solid var(--border-hairline);
-    border-right: 1px solid var(--border-hairline);
-  }
+  max-width: none;
+  margin: 0;
 }
 
 .top-deck {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
+  gap: 0;
   flex-shrink: 0;
+  background: var(--surface-bg);
 }
 
 .viewport-stage {
@@ -110,8 +108,17 @@ html[data-mcp-app="true"] .app-shell {
   min-height: 0;
   display: flex;
   flex-direction: column;
+  padding: 12px 14px;
   overflow: hidden;
   position: relative;
+  container-type: inline-size;
+  container-name: stage;
+}
+
+@media (min-width: 760px) {
+  .viewport-stage {
+    padding: 14px 18px;
+  }
 }
 
 .view-pane {

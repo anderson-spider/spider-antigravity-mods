@@ -41,14 +41,16 @@
   }
 }
 
-.view-pane {
-  animation: anim-view-fade var(--dur-fast) var(--ease-fast);
-}
+@media (prefers-reduced-motion: no-preference) {
+  .view-pane {
+    animation: anim-view-fade var(--dur-fast) var(--ease-fast);
+  }
 
-.is-spinning .svg-icon {
-  animation: anim-spin 520ms linear infinite;
-}
+  .is-spinning .svg-icon {
+    animation: anim-spin 520ms linear infinite;
+  }
 
-.is-pulsing {
-  animation: anim-pulse-dot 950ms ease-in-out infinite;
+  .is-pulsing {
+    animation: anim-pulse-dot 950ms ease-in-out infinite;
+  }
 }

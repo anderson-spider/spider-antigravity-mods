@@ -12,23 +12,23 @@
 :root[data-modern-ui="true"],
 :host([data-modern-ui="true"]),
 [data-modern-ui="true"] {
-  --radius-sm: 10px;
-  --radius-xs: 7px;
-  --ease-modern: cubic-bezier(0.16, 1, 0.3, 1);
-  --dur-fast: 180ms;
-  --dur-normal: 240ms;
+  --radius-sm: 8px;
+  --radius-xs: 6px;
+  --ease-modern: cubic-bezier(0.22, 1, 0.36, 1);
+  --dur-fast: 160ms;
+  --dur-normal: 220ms;
   --modern-canvas-bg: var(--surface-bg);
   --modern-surface-card: color-mix(in srgb, var(--surface-panel) 95.2%, #ffffff 4.8%);
   --modern-surface-subtle: color-mix(in srgb, var(--text-primary) 5.2%, transparent);
-  --modern-surface-hover: color-mix(in srgb, var(--accent-primary) 11%, color-mix(in srgb, var(--text-primary) 4%, transparent));
-  --modern-pill-select-bg: color-mix(in srgb, var(--text-primary) 8.5%, var(--modern-surface-card));
-  --modern-pill-select-hover: color-mix(in srgb, var(--text-primary) 12.5%, var(--modern-surface-card));
-  --modern-pill-select-open: color-mix(in srgb, var(--text-primary) 15%, var(--modern-surface-card));
+  --modern-surface-hover: color-mix(in srgb, var(--text-primary) 5.5%, transparent);
+  --modern-pill-select-bg: color-mix(in srgb, var(--text-primary) 6%, var(--modern-surface-card));
+  --modern-pill-select-hover: color-mix(in srgb, var(--text-primary) 10%, var(--modern-surface-card));
+  --modern-pill-select-open: color-mix(in srgb, var(--text-primary) 13%, var(--modern-surface-card));
   --modern-card-shadow: none;
-  --modern-nav-track-bg: var(--modern-surface-card);
-  --modern-inline-track-bg: color-mix(in srgb, var(--text-primary) 4.2%, transparent);
-  --modern-glider-bg: color-mix(in srgb, var(--accent-primary) 17%, color-mix(in srgb, var(--text-primary) 4%, transparent));
-  --modern-glider-shadow: none;
+  --modern-nav-track-bg: color-mix(in srgb, var(--surface-panel) 55%, var(--surface-bg));
+  --modern-inline-track-bg: var(--surface-subtle);
+  --modern-glider-bg: var(--surface-bg);
+  --modern-glider-shadow: 0 1px 2px rgb(15 23 42 / 0.14);
   --modern-progress-track: color-mix(in srgb, var(--text-primary) 8%, transparent);
   --modern-stripe-bg: rgb(255 255 255 / 0.022);
   --text-secondary: color-mix(in srgb, var(--text-primary) 80%, transparent);
@@ -41,20 +41,20 @@
 :root[data-modern-ui="true"][data-color-scheme="light"],
 :host([data-modern-ui="true"][data-color-scheme="light"]),
 [data-modern-ui="true"][data-color-scheme="light"] {
-  --modern-canvas-bg: color-mix(in srgb, var(--surface-bg) 95.5%, hsl(216 34% 48%) 4.5%);
+  --modern-canvas-bg: #f6f7f9;
   --modern-surface-card: #ffffff;
-  --modern-surface-subtle: hsl(216 42% 97.2%);
-  --modern-surface-hover: hsl(216 56% 94.4%);
-  --modern-pill-select-bg: hsl(220 14% 94%);
-  --modern-pill-select-hover: hsl(220 14% 90.5%);
-  --modern-pill-select-open: hsl(220 14% 88.5%);
-  --modern-card-shadow: 0 1px 3px rgb(15 23 42 / 0.045), 0 4px 14px rgb(15 23 42 / 0.028);
-  --modern-nav-track-bg: hsl(216 28% 94.2%);
-  --modern-inline-track-bg: hsl(216 32% 96.2%);
+  --modern-surface-subtle: #eceef2;
+  --modern-surface-hover: color-mix(in srgb, var(--text-primary) 4.5%, transparent);
+  --modern-pill-select-bg: #f6f7f9;
+  --modern-pill-select-hover: #eceef2;
+  --modern-pill-select-open: #ffffff;
+  --modern-card-shadow: 0 1px 2px rgb(15 23 42 / 0.04);
+  --modern-nav-track-bg: color-mix(in srgb, #f6f7f9 65%, #ffffff);
+  --modern-inline-track-bg: #eceef2;
   --modern-glider-bg: #ffffff;
   --modern-glider-shadow: 0 1px 2px rgb(15 23 42 / 0.08), 0 1px 1px rgb(15 23 42 / 0.04);
-  --modern-progress-track: hsl(216 28% 93.4%);
-  --modern-stripe-bg: hsl(216 40% 97.8%);
+  --modern-progress-track: #eceef2;
+  --modern-stripe-bg: #f8fafc;
   --text-secondary: color-mix(in srgb, var(--text-primary) 72%, transparent);
   --text-muted: color-mix(in srgb, var(--text-primary) 58%, transparent);
   --modern-active-accent: var(--accent-primary);
@@ -166,13 +166,14 @@ html[data-mcp-app="true"][data-modern-ui="true"] .app-shell {
   background: var(--modern-canvas-bg);
 }
 
-[data-modern-ui="true"] .view-pane {
-  animation: anim-modern-view-in 220ms var(--ease-modern);
+@media (prefers-reduced-motion: no-preference) {
+  [data-modern-ui="true"] .view-pane {
+    animation: anim-modern-view-in 200ms var(--ease-modern);
+  }
 }
 
-[data-modern-ui="true"] .panel,
-[data-modern-ui="true"] .session-header {
-  border: none;
+[data-modern-ui="true"] .panel {
+  border: 1px solid var(--border-hairline);
   background: var(--modern-surface-card);
   box-shadow: var(--modern-card-shadow);
 }
@@ -182,35 +183,52 @@ html[data-mcp-app="true"][data-modern-ui="true"] .app-shell {
   box-shadow: none;
 }
 
-[data-modern-ui="true"] .long-pill-nav,
-[data-modern-ui="true"] .settings-thirdnav-bar {
+[data-modern-ui="true"] .session-header {
   border: none;
+  border-bottom: 1px solid var(--border-hairline);
+  border-radius: 0;
+  background: var(--surface-bg);
+  box-shadow: none;
+}
+
+[data-modern-ui="true"] .long-pill-nav {
+  border: none;
+  border-bottom: 1px solid var(--border-hairline);
+  border-radius: 0;
   background: var(--modern-nav-track-bg);
 }
 
+[data-modern-ui="true"] .settings-thirdnav-bar {
+  border: 1px solid var(--border-hairline);
+  background: var(--modern-inline-track-bg);
+}
+
 [data-modern-ui="true"] .settings-subnav-bar {
-  padding: 0;
-  border: none;
-  background: transparent;
+  padding: 2px;
+  border: 1px solid var(--border-hairline);
+  background: var(--modern-inline-track-bg);
 }
 
 [data-modern-ui="true"] .segmented {
   padding: 2px;
-  border-radius: var(--radius-xs);
+  border-radius: 7px;
+  border: 1px solid var(--border-hairline);
   background: var(--modern-inline-track-bg);
 }
 
 [data-modern-ui="true"] .settings-subnav-bar .segmented {
-  padding: 3px;
-  border-radius: var(--radius-sm);
-  background: var(--modern-nav-track-bg);
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
 }
 
 [data-modern-ui="true"] .pill-glider {
   border: none;
-  background: var(--modern-glider-bg);
-  box-shadow: var(--modern-glider-shadow);
-  transition: transform 230ms var(--ease-modern);
+  border-block-end: 2px solid var(--accent-primary);
+  border-radius: 2px 2px 0 0;
+  background: transparent;
+  box-shadow: none;
 }
 
 [data-modern-ui="true"] .seg-glider {
@@ -219,11 +237,21 @@ html[data-mcp-app="true"][data-modern-ui="true"] .app-shell {
   box-shadow: var(--modern-glider-shadow);
 }
 
-[data-modern-ui="true"] .seg-glider.is-ready {
-  transition:
-    transform 220ms var(--ease-modern),
-    width 220ms var(--ease-modern),
-    height 180ms var(--ease-modern);
+@media (prefers-reduced-motion: no-preference) {
+  [data-modern-ui="true"] .pill-glider {
+    transition: transform 200ms var(--ease-modern);
+  }
+
+  [data-modern-ui="true"] .seg-glider.is-ready {
+    transition:
+      transform 200ms var(--ease-modern),
+      width 200ms var(--ease-modern),
+      height 160ms var(--ease-modern);
+  }
+
+  [data-modern-ui="true"] .thirdnav-glider {
+    transition: transform 200ms var(--ease-modern);
+  }
 }
 
 [data-modern-ui="true"] .segmented:not(.has-glider) .seg-btn.is-active {
@@ -232,27 +260,20 @@ html[data-mcp-app="true"][data-modern-ui="true"] .app-shell {
 }
 
 [data-modern-ui="true"] .thirdnav-glider {
-  border: none;
+  border: 1px solid var(--border-hairline);
   background: var(--modern-glider-bg);
   box-shadow: var(--modern-glider-shadow);
-  transition: transform 220ms var(--ease-modern);
 }
 
 [data-modern-ui="true"] .pill-tab,
 [data-modern-ui="true"] .seg-btn,
 [data-modern-ui="true"] .structure-thirdnav-btn {
   transition:
-    color 160ms var(--ease-modern),
-    transform 140ms var(--ease-modern);
+    color 150ms var(--ease-modern),
+    background-color 150ms var(--ease-modern);
 }
 
-[data-modern-ui="true"] .pill-tab:active,
-[data-modern-ui="true"] .seg-btn:active,
-[data-modern-ui="true"] .structure-thirdnav-btn:active {
-  transform: scale(0.97);
-}
-
-/* --- 2. 按钮、状态标签、代理徽章与胶囊全面去边框 --- */
+/* --- 2. Suite buttons, badges & interactive chips --- */
 [data-modern-ui="true"] .status-tag,
 [data-modern-ui="true"] .status-tag.state-running,
 [data-modern-ui="true"] .status-tag.state-synced,
@@ -262,7 +283,7 @@ html[data-mcp-app="true"][data-modern-ui="true"] .app-shell {
 [data-modern-ui="true"] .wm-update-btn,
 [data-modern-ui="true"] .wm-hover-update-bar,
 :host([data-modern-ui="true"]) .wm-update-btn {
-  border: none;
+  border-radius: var(--radius-pill);
 }
 
 [data-modern-ui="true"] .icon-btn,
@@ -272,40 +293,46 @@ html[data-mcp-app="true"][data-modern-ui="true"] .app-shell {
 [data-modern-ui="true"] .ctx-agent-pill,
 [data-modern-ui="true"] .theme-host-chip,
 [data-modern-ui="true"] .collapsible-badge {
-  border: none;
-  background: var(--modern-surface-subtle);
+  border: 1px solid var(--border-hairline);
+  background: var(--modern-surface-card);
   transition:
-    background-color 160ms var(--ease-modern),
-    color 160ms var(--ease-modern),
-    transform 140ms var(--ease-modern);
+    background-color 150ms var(--ease-modern),
+    border-color 150ms var(--ease-modern),
+    color 150ms var(--ease-modern);
 }
 
 [data-modern-ui="true"] .session-header .icon-btn {
-  background: var(--modern-surface-subtle);
+  background: var(--modern-surface-card);
 }
 
-[data-modern-ui="true"] .icon-btn:hover,
+[data-modern-ui="true"] .icon-btn:hover:not(:disabled),
 [data-modern-ui="true"] .btn-secondary:hover:not(:disabled),
 [data-modern-ui="true"] .btn-ghost-sm:hover:not(:disabled),
 [data-modern-ui="true"] .live-sub-toggle:hover,
 [data-modern-ui="true"] .ctx-agent-pill:hover,
 [data-modern-ui="true"] .theme-host-chip:hover {
-  border: none;
+  border-color: var(--border-strong);
   background: var(--modern-surface-hover);
 }
 
 [data-modern-ui="true"] .pill-tab.is-active,
-[data-modern-ui="true"] .pill-tab.is-active .svg-icon,
-[data-modern-ui="true"] .pill-tab.is-active .pill-tab-badge,
 [data-modern-ui="true"] .seg-btn.is-active,
 [data-modern-ui="true"] .structure-thirdnav-btn.is-active {
+  color: var(--text-primary);
+}
+
+[data-modern-ui="true"] .pill-tab.is-active .svg-icon {
   color: var(--modern-active-accent);
+}
+
+[data-modern-ui="true"] .pill-tab.is-active .pill-tab-badge {
+  color: var(--text-primary);
 }
 
 [data-modern-ui="true"] .live-sub-toggle.is-expanded,
 [data-modern-ui="true"] .ctx-agent-pill.is-active,
 [data-modern-ui="true"] .theme-host-chip.is-active {
-  border: none;
+  border-color: var(--accent-primary-border);
   color: var(--modern-active-accent);
   background: var(--accent-primary-soft);
 }
@@ -361,20 +388,22 @@ html[data-mcp-app="true"][data-modern-ui="true"] .app-shell {
   background: var(--modern-surface-subtle);
 }
 
-/* --- 3. 实时概览矩阵与任务卡片：顶层独立卡片，面板内子块绝不叠套背景 --- */
+/* --- 3. Telemetry strip & task cards --- */
 [data-modern-ui="true"] .telemetry-matrix {
-  border: none;
-  background: transparent;
-  gap: 6px;
-  overflow: visible;
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-sm);
+  background: var(--border-subtle);
+  gap: 1px;
+  overflow: clip;
+  box-shadow: var(--modern-card-shadow);
 }
 
 [data-modern-ui="true"] .matrix-cell {
   background: var(--modern-surface-card);
-  box-shadow: var(--modern-card-shadow);
-  border-radius: var(--radius-sm);
-  padding: 8px 10px;
-  transition: background-color 160ms var(--ease-modern);
+  box-shadow: none;
+  border-radius: 0;
+  padding: 10px 12px;
+  transition: background-color 150ms var(--ease-modern);
 }
 
 /* 面板内的双栏信息项（如版本更新中的「价格表 / 当前版本」）不套二层背景 */
@@ -389,14 +418,22 @@ html[data-mcp-app="true"][data-modern-ui="true"] .app-shell {
 [data-modern-ui="true"] .structure-preview-canvas .matrix-cell {
   background: var(--modern-surface-subtle);
   box-shadow: none;
-  border-radius: var(--radius-xs);
+  border-radius: 0;
 }
 
 [data-modern-ui="true"] .live-task-card {
-  border: none;
+  border: 1px solid var(--border-hairline);
   background: var(--modern-surface-card);
-  box-shadow: var(--modern-card-shadow);
+  box-shadow: inset 3px 0 0 var(--accent-primary), var(--modern-card-shadow);
   border-radius: var(--radius-sm);
+}
+
+[data-modern-ui="true"] .live-task-card.is-waiting {
+  box-shadow: inset 3px 0 0 var(--metric-warn), var(--modern-card-shadow);
+}
+
+[data-modern-ui="true"] .live-task-card.is-compacting {
+  box-shadow: inset 3px 0 0 var(--ctx-checkpoint), var(--modern-card-shadow);
 }
 
 [data-modern-ui="true"] .structure-preview-canvas .live-task-card {
@@ -512,18 +549,25 @@ html[data-mcp-app="true"][data-modern-ui="true"] .app-shell {
 
 /* --- 5. 调用记录表格与模型分析区去横线边框且不套内层背景 --- */
 [data-modern-ui="true"] .table-scroll-host {
-  border-top: none;
+  border-top: 1px solid var(--border-hairline);
   background: transparent;
 }
 
-[data-modern-ui="true"] .table-viewport,
-[data-modern-ui="true"] .data-table th {
+[data-modern-ui="true"] .panel:has(> .steps-panel-header) > .table-scroll-host {
+  border-top: none;
+}
+
+[data-modern-ui="true"] .table-viewport {
   background: var(--modern-surface-card);
 }
 
-[data-modern-ui="true"] .data-table th,
+[data-modern-ui="true"] .data-table th {
+  background: var(--surface-header-band);
+  border-bottom: 1px solid var(--border-hairline);
+}
+
 [data-modern-ui="true"] .data-table td {
-  border-bottom: none;
+  border-bottom: 1px solid var(--border-subtle);
 }
 
 [data-modern-ui="true"] .data-table tbody tr:not(.step-vspacer):not(.step-vsizer) {
@@ -585,36 +629,37 @@ html[data-mcp-app="true"][data-modern-ui="true"] .app-shell {
 [data-modern-ui="true"] .steps-inline-scope-select .select-trigger,
 [data-modern-ui="true"] .steps-inline-model-select .select-trigger,
 [data-modern-ui="true"] .sstep-fit-model-select .select-trigger {
-  border: none;
+  border: 1px solid var(--border-hairline);
   box-shadow: none;
-  border-radius: var(--radius-pill);
-  background: var(--modern-pill-select-bg);
+  border-radius: var(--radius-xs);
+  background: var(--modern-surface-card);
 }
 
 [data-modern-ui="true"] .form-row > .custom-select > .select-trigger:hover,
 [data-modern-ui="true"] .steps-inline-scope-select .select-trigger:hover,
 [data-modern-ui="true"] .steps-inline-model-select .select-trigger:hover,
 [data-modern-ui="true"] .sstep-fit-model-select .select-trigger:hover {
-  background: var(--modern-pill-select-hover);
+  border-color: var(--border-strong);
+  background: var(--modern-surface-hover);
 }
 
 [data-modern-ui="true"] .form-row > .custom-select.is-open > .select-trigger,
 [data-modern-ui="true"] .steps-inline-scope-select.is-open .select-trigger,
 [data-modern-ui="true"] .steps-inline-model-select.is-open .select-trigger,
 [data-modern-ui="true"] .sstep-fit-model-select.is-open .select-trigger {
-  background: var(--modern-pill-select-open);
+  border-color: var(--ring-primary);
+  background: var(--modern-surface-card);
 }
 
 [data-modern-ui="true"] .sstep-card,
-[data-modern-ui="true"] .smodel-empty {
-  border: none;
-  background: transparent;
-  padding-left: 2px;
-  padding-right: 2px;
+[data-modern-ui="true"] .smodel-card {
+  border: 1px solid var(--border-hairline);
+  background: var(--modern-surface-card);
+  border-radius: var(--radius-sm);
 }
 
-[data-modern-ui="true"] .smodel-card {
-  border: none;
+[data-modern-ui="true"] .smodel-empty {
+  border: 1px dashed var(--border-hairline);
   background: transparent;
 }
 
@@ -715,10 +760,17 @@ html[data-mcp-app="true"][data-modern-ui="true"] .app-shell {
 [data-modern-ui="true"] .select-menu,
 [data-modern-ui="true"] .dt-popover,
 [data-modern-ui="true"] .sstep-tooltip {
-  border: none;
+  border: 1px solid var(--border-strong);
   background: var(--modern-surface-card);
   box-shadow: var(--shadow-popover);
-  animation: anim-modern-tip-fade 120ms var(--ease-modern);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-modern-ui="true"] .select-menu,
+  [data-modern-ui="true"] .dt-popover,
+  [data-modern-ui="true"] .sstep-tooltip {
+    animation: anim-modern-tip-fade 120ms var(--ease-modern);
+  }
 }
 
 [data-modern-ui="true"] .select-menu.is-above,

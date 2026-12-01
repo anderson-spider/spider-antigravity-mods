@@ -300,7 +300,7 @@ export const ConsumptionView = defineComponent({
     // --- Section 3: 模型排行列表 ---
     const modelsTitleSpan = h('span', { className: 'panel-title', text: t('cons.topModels') });
     const modelsListEl = h('div', { className: 'cons-item-list' });
-    const modelsPanel = h('section', { className: 'panel' }, [
+    const modelsPanel = h('section', { className: 'panel cons-models-panel' }, [
       h('div', { className: 'panel-header' }, [
         modelsTitleSpan,
       ]),
@@ -315,7 +315,7 @@ export const ConsumptionView = defineComponent({
       text: t('cons.hoverModelsHint'),
     });
     const sourcesListEl = h('div', { className: 'cons-item-list' });
-    const sourcesPanel = h('section', { className: 'panel' }, [
+    const sourcesPanel = h('section', { className: 'panel cons-sources-panel' }, [
       h('div', { className: 'panel-header' }, [
         sourcesTitleSpan,
         sourcesHoverHint,
@@ -528,7 +528,7 @@ export const ConsumptionView = defineComponent({
     const scrollInner = h(
       'div',
       {
-        style: 'display: flex; flex-direction: column; gap: var(--space-3); padding-bottom: var(--space-3);',
+        className: 'cons-panels-layout',
       },
       [
         overviewPanel,

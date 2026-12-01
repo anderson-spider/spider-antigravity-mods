@@ -5,55 +5,70 @@
  */
 
 :root {
-  color-scheme: light;
+  color-scheme: light dark;
   --hc-bg: var(--color-background-primary, #ffffff);
-  --hc-surface: var(--color-background-secondary, #f6f8fa);
-  --hc-subtle: var(--color-background-tertiary, #eef2f6);
-  --hc-fg: var(--color-text-primary, #1f2328);
-  --hc-fg-muted: var(--color-text-secondary, #59636e);
-  --hc-fg-subtle: var(--color-text-tertiary, #6e7781);
-  --hc-border: var(--color-border-primary, #d0d7de);
-  --hc-border-soft: var(--color-border-secondary, #e5eaf0);
-  --hc-ok: var(--color-text-success, #1a7f37);
-  --hc-ok-bg: var(--color-background-success, rgba(26, 127, 55, 0.12));
-  --hc-ok-border: var(--color-border-success, rgba(26, 127, 55, 0.3));
-  --hc-warn: var(--color-text-warning, #9a6700);
-  --hc-warn-bg: var(--color-background-warning, rgba(154, 103, 0, 0.12));
-  --hc-warn-border: var(--color-border-warning, rgba(154, 103, 0, 0.32));
-  --hc-danger: var(--color-text-danger, #cf222e);
-  --hc-danger-bg: var(--color-background-danger, rgba(207, 34, 46, 0.12));
-  --hc-danger-border: var(--color-border-danger, rgba(207, 34, 46, 0.34));
-  --hc-info: var(--color-text-info, #0969da);
-  --hc-info-bg: var(--color-background-info, rgba(9, 105, 218, 0.12));
-  --hc-info-border: var(--color-border-info, rgba(9, 105, 218, 0.3));
+  --hc-surface: var(--color-background-secondary, #f6f7f9);
+  --hc-subtle: var(--color-background-tertiary, #eceef2);
+  --hc-fg: var(--color-text-primary, #18181b);
+  --hc-fg-muted: var(--color-text-secondary, #52525b);
+  --hc-fg-subtle: var(--color-text-tertiary, #71717a);
+  --hc-border: var(--color-border-primary, #e4e4e7);
+  --hc-border-soft: color-mix(in srgb, var(--hc-border) 70%, transparent);
+  --hc-border-strong: var(--color-border-secondary, #d4d4d8);
+  --hc-ok: var(--color-text-success, #16a34a);
+  --hc-ok-bg: var(--color-background-success, color-mix(in srgb, var(--hc-ok) 12%, transparent));
+  --hc-ok-border: var(--color-border-success, color-mix(in srgb, var(--hc-ok) 38%, transparent));
+  --hc-warn: var(--color-text-warning, #d97706);
+  --hc-warn-bg: var(--color-background-warning, color-mix(in srgb, var(--hc-warn) 12%, transparent));
+  --hc-warn-border: var(--color-border-warning, color-mix(in srgb, var(--hc-warn) 40%, transparent));
+  --hc-danger: var(--color-text-danger, #dc2626);
+  --hc-danger-bg: var(--color-background-danger, color-mix(in srgb, var(--hc-danger) 12%, transparent));
+  --hc-danger-border: var(--color-border-danger, color-mix(in srgb, var(--hc-danger) 42%, transparent));
+  --hc-info: var(--color-text-info, #2563eb);
+  --hc-info-bg: var(--color-background-info, color-mix(in srgb, var(--hc-info) 12%, transparent));
+  --hc-info-border: var(--color-border-info, color-mix(in srgb, var(--hc-info) 38%, transparent));
   --hc-tools: #0d9488;
-  --hc-font: var(--font-sans, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif);
+  --hc-scrollbar-thumb: color-mix(in srgb, var(--hc-fg-muted) 48%, transparent);
+  --hc-scrollbar-track: transparent;
+  --hc-font: var(--font-sans, -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif);
   --hc-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --hc-bg: var(--color-background-primary, #111215);
+    --hc-surface: var(--color-background-secondary, #181a1f);
+    --hc-subtle: var(--color-background-tertiary, #22252c);
+    --hc-fg: var(--color-text-primary, #f4f4f6);
+    --hc-fg-muted: var(--color-text-secondary, #a1a6b2);
+    --hc-fg-subtle: var(--color-text-tertiary, #737887);
+    --hc-border: var(--color-border-primary, #272a33);
+    --hc-border-strong: var(--color-border-secondary, #383d4a);
+    --hc-ok: var(--color-text-success, #4ade80);
+    --hc-warn: var(--color-text-warning, #fbbf24);
+    --hc-danger: var(--color-text-danger, #f87171);
+    --hc-info: var(--color-text-info, #60a5fa);
+    --hc-tools: #2dd4bf;
+    --hc-scrollbar-thumb: color-mix(in srgb, var(--hc-fg-muted) 52%, transparent);
+  }
 }
 
 html[data-theme="dark"] {
   color-scheme: dark;
-  --hc-bg: var(--color-background-primary, #16181d);
-  --hc-surface: var(--color-background-secondary, #1d2027);
-  --hc-subtle: var(--color-background-tertiary, #262a33);
-  --hc-fg: var(--color-text-primary, #e6edf3);
-  --hc-fg-muted: var(--color-text-secondary, #9ea7b3);
-  --hc-fg-subtle: var(--color-text-tertiary, #7d8590);
-  --hc-border: var(--color-border-primary, #30363d);
-  --hc-border-soft: var(--color-border-secondary, #272c33);
-  --hc-ok: var(--color-text-success, #3fb950);
-  --hc-ok-bg: var(--color-background-success, rgba(63, 185, 80, 0.15));
-  --hc-ok-border: var(--color-border-success, rgba(63, 185, 80, 0.35));
-  --hc-warn: var(--color-text-warning, #d29922);
-  --hc-warn-bg: var(--color-background-warning, rgba(210, 153, 34, 0.16));
-  --hc-warn-border: var(--color-border-warning, rgba(210, 153, 34, 0.36));
-  --hc-danger: var(--color-text-danger, #f85149);
-  --hc-danger-bg: var(--color-background-danger, rgba(248, 81, 73, 0.16));
-  --hc-danger-border: var(--color-border-danger, rgba(248, 81, 73, 0.38));
-  --hc-info: var(--color-text-info, #58a6ff);
-  --hc-info-bg: var(--color-background-info, rgba(88, 166, 255, 0.15));
-  --hc-info-border: var(--color-border-info, rgba(88, 166, 255, 0.34));
+  --hc-bg: var(--color-background-primary, #111215);
+  --hc-surface: var(--color-background-secondary, #181a1f);
+  --hc-subtle: var(--color-background-tertiary, #22252c);
+  --hc-fg: var(--color-text-primary, #f4f4f6);
+  --hc-fg-muted: var(--color-text-secondary, #a1a6b2);
+  --hc-fg-subtle: var(--color-text-tertiary, #737887);
+  --hc-border: var(--color-border-primary, #272a33);
+  --hc-border-strong: var(--color-border-secondary, #383d4a);
+  --hc-ok: var(--color-text-success, #4ade80);
+  --hc-warn: var(--color-text-warning, #fbbf24);
+  --hc-danger: var(--color-text-danger, #f87171);
+  --hc-info: var(--color-text-info, #60a5fa);
   --hc-tools: #2dd4bf;
+  --hc-scrollbar-thumb: color-mix(in srgb, var(--hc-fg-muted) 52%, transparent);
 }
 
 * {
@@ -77,6 +92,11 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+:where(button, [tabindex]):focus-visible {
+  outline: 2px solid var(--hc-info);
+  outline-offset: 2px;
+}
+
 .hc-root {
   display: flex;
   flex-direction: column;
@@ -84,6 +104,28 @@ body {
   padding: 12px 14px;
   max-height: 780px;
   overflow-y: auto;
+  container-type: inline-size;
+  container-name: healthcard;
+  scrollbar-width: thin;
+  scrollbar-color: var(--hc-scrollbar-thumb) var(--hc-scrollbar-track);
+  overscroll-behavior: contain;
+}
+
+@supports not (scrollbar-color: auto) {
+  .hc-root {
+    scrollbar-width: auto;
+  }
+  .hc-root::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  .hc-root::-webkit-scrollbar-track {
+    background: var(--hc-scrollbar-track);
+  }
+  .hc-root::-webkit-scrollbar-thumb {
+    background: var(--hc-scrollbar-thumb);
+    border-radius: 999px;
+  }
 }
 
 .hc-header {
@@ -165,14 +207,27 @@ body {
   }
 }
 
+@supports (container-type: inline-size) {
+  @media (max-width: 460px) {
+    .hc-kpi-grid {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+  }
+  @container healthcard (max-width: 460px) {
+    .hc-kpi-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+}
+
 .hc-kpi {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  padding: 7px 9px;
-  border-radius: 6px;
+  padding: 8px 10px;
+  border-radius: 8px;
   background: var(--hc-surface);
-  border: 1px solid var(--hc-border-soft);
+  border: 1px solid var(--hc-border);
   min-width: 0;
 }
 
@@ -312,7 +367,12 @@ body {
 
 .hc-bar-seg {
   height: 100%;
-  transition: width 160ms ease;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .hc-bar-seg {
+    transition: width 160ms ease;
+  }
 }
 
 .hc-bar-seg.is-llm {
@@ -426,8 +486,15 @@ body {
   cursor: pointer;
 }
 
+@media (prefers-reduced-motion: no-preference) {
+  .hc-btn {
+    transition: background-color 140ms ease-out, border-color 140ms ease-out;
+  }
+}
+
 .hc-btn:hover:not(:disabled) {
   background: var(--hc-subtle);
+  border-color: var(--hc-border-strong);
 }
 
 .hc-btn:disabled {

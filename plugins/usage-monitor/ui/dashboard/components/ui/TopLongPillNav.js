@@ -64,10 +64,10 @@ export const TopLongPillNav = defineComponent({
               dataset: { pillValue: item.value },
               onClick: () => selectValue(item.value),
               onKeydown: (e) => {
+                const curItems = getProps().items || [];
+                if (!curItems.length) return;
                 if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
                   e.preventDefault();
-                  const curItems = getProps().items || [];
-                  if (!curItems.length) return;
                   const curIndex = Math.max(
                     0,
                     curItems.findIndex((it) => it.value === item.value)
@@ -77,7 +77,21 @@ export const TopLongPillNav = defineComponent({
                   const target = curItems[nextIndex];
                   if (target) {
                     selectValue(target.value);
-                    tabButtons.get(target.value)?.btn?.focus();
+                    tabButtons.get(target.value)?.btn?.focus?.();
+                  }
+                } else if (e.key === 'Home') {
+                  e.preventDefault();
+                  const target = curItems[0];
+                  if (target) {
+                    selectValue(target.value);
+                    tabButtons.get(target.value)?.btn?.focus?.();
+                  }
+                } else if (e.key === 'End') {
+                  e.preventDefault();
+                  const target = curItems[curItems.length - 1];
+                  if (target) {
+                    selectValue(target.value);
+                    tabButtons.get(target.value)?.btn?.focus?.();
                   }
                 }
               },

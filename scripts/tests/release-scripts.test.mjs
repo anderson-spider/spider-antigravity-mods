@@ -641,6 +641,9 @@ describe('build-site.mjs', () => {
     assert.ok(html.includes('./marketplace.json'));
     assert.ok(html.includes('./updates.json'));
     assert.ok(html.includes('agy plugin install https://github.com/anderson-spider/spider-antigravity-mods/tree/usage-monitor-v2.0.2/plugins/usage-monitor'));
+    assert.ok(html.includes('https://github.com/yuhuan-dev/antigravity-usage-monitor'));
+    assert.ok(html.includes('yuhuan-dev/antigravity-usage-monitor'));
+    assert.ok(html.includes('https://github.com/INK-Q/agy-fast'));
   });
 
   it('supports --local mode and empty plugin catalogs gracefully', () => {

@@ -42,6 +42,15 @@ const CURATED_EDITORIAL = {
       'dashboard-steps.png': 'Steps',
       'session-health-card.png': 'Health card',
     },
+    attribution: {
+      prefix: 'Adapted from',
+      repoLabel: 'yuhuan-dev/antigravity-usage-monitor',
+      repoUrl: 'https://github.com/yuhuan-dev/antigravity-usage-monitor',
+      suffix: '(GPL-3.0-only); Session Health heuristics adapted from',
+      secondaryLabel: 'INK-Q/agy-fast',
+      secondaryUrl: 'https://github.com/INK-Q/agy-fast',
+      secondarySuffix: '(MIT).',
+    },
   },
   gitlab: {
     headline: 'Merge request review in your editor',
@@ -349,6 +358,7 @@ function enrichPlugin({ catalogEntry, updateInfo, repo, pluginsDir, outDir }) {
     highlights: editorial?.highlights || [],
     schematic: editorial?.schematic || null,
     setupNote,
+    attribution: editorial?.attribution || null,
     releaseNotes: sanitizeCopyText(updateInfo?.releaseNotes || ''),
     screenshots,
   };
@@ -527,6 +537,16 @@ function renderPluginBands(plugins) {
                 .join('')}</ul>`
             : '';
 
+        const attributionMarkup = p.attribution
+          ? `<p class="plugin-credit-note">${escapeHtml(p.attribution.prefix)} <a href="${escapeHtml(p.attribution.repoUrl)}">${escapeHtml(p.attribution.repoLabel)}</a> ${escapeHtml(p.attribution.suffix)}${
+              p.attribution.secondaryUrl && p.attribution.secondaryLabel
+                ? ` <a href="${escapeHtml(p.attribution.secondaryUrl)}">${escapeHtml(p.attribution.secondaryLabel)}</a>${
+                    p.attribution.secondarySuffix ? ` ${escapeHtml(p.attribution.secondarySuffix)}` : ''
+                  }`
+                : ''
+            }</p>`
+          : '';
+
         const releaseDisclosure = p.releaseNotes
           ? `<details class="release-details">
               <summary class="release-summary">Release notes for v${escapeHtml(p.version)}</summary>
@@ -601,6 +621,7 @@ function renderPluginBands(plugins) {
             <p class="plugin-desc">${escapeHtml(p.description)}</p>
             ${highlightsMarkup}
             <p class="plugin-setup-note">${escapeHtml(p.setupNote)}</p>
+            ${attributionMarkup}
             ${renderCopyBlock({
               codeId: `pl-cmd-${p.name}`,
               codeText: p.installCmd,
@@ -623,8 +644,8 @@ function renderPluginBands(plugins) {
 function renderInstallTabs(plugins, repo) {
   const sample = plugins[0] || {
     name: 'usage-monitor',
-    version: '2.1.0',
-    tag: 'usage-monitor-v2.1.0',
+    version: '2.1.2',
+    tag: 'usage-monitor-v2.1.2',
   };
 
   const releaseTagSnippet = `agy plugin install https://github.com/${repo}/tree/${sample.tag}/plugins/${sample.name}`;
@@ -816,7 +837,7 @@ function renderHtmlDocument({ marketplace, updates, plugins, repo }) {
 
   <footer class="site-footer">
     <div class="container footer-inner">
-      <span>Built by <a href="${escapeHtml(ownerUrl)}">${escapeHtml(ownerName)}</a> for <a href="https://antigravity.google">Google Antigravity</a>. Requires Node.js 22.18+.</span>
+      <span>Built by <a href="${escapeHtml(ownerUrl)}">${escapeHtml(ownerName)}</a> for <a href="https://antigravity.google">Google Antigravity</a>. Requires Node.js 22.18+. MIT licensed, except usage-monitor (GPL-3.0-only).</span>
       <div class="footer-links">
         <a href="${escapeHtml(repoUrl)}">Repository</a>
         <a href="./marketplace.json">marketplace.json</a>

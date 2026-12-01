@@ -676,8 +676,9 @@ Public License instead of this License.  But first, please read
 
 ## License
 
-Copyright (C) 2026 yuhuan-dev.
+Copyright (C) 2026 yuhuan-dev (<https://github.com/yuhuan-dev/antigravity-usage-monitor>).
+Modifications Copyright (C) 2026 Anderson Silva (<https://github.com/anderson-spider/spider-antigravity-mods>).
 
-This project is licensed under the GNU General Public License v3.0 only (GPL-3.0-only).
+This project is a modified version of `yuhuan-dev/antigravity-usage-monitor` and is licensed under the GNU General Public License v3.0 only (GPL-3.0-only).
 
 See the [LICENSE](LICENSE) file for details.

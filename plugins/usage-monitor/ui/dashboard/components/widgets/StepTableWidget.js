@@ -422,7 +422,16 @@ export const StepTableWidget = defineComponent({
       stepsThead,
       stepsTbody,
     ]);
-    const stepsTablePane = h('div', { className: 'table-viewport is-step-table' }, [stepsTableEl]);
+    const stepsTablePane = h(
+      'div',
+      {
+        className: 'table-viewport is-step-table',
+        tabindex: '0',
+        role: 'region',
+        'aria-label': t('nav.steps'),
+      },
+      [stepsTableEl]
+    );
 
     const turnTipEl = h('div', {
       className: 'turn-prompt-tip',
