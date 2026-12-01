@@ -311,7 +311,7 @@ export const localSummaryMemo = {
 /** 并发请求去重表（防止同一参数并发重复拉取）。 */
 export const inFlightRequests = new Map();
 
-/** 官方配额摘要 10 秒短期缓存与失败退避冷却记录。 */
+/** 官方配额摘要 60 秒短期缓存与失败退避冷却记录。 */
 export const quotaSummaryCache = createQuotaCache();
 
 /** 离线价格与版本目录状态。 */

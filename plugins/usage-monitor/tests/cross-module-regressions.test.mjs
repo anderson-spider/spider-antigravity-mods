@@ -403,19 +403,61 @@ test('BUG-04 & BUG-10: failed RUNNING trajectory fetch enters cooldown instead o
 
   await h.buildTelemetryPayloadInternal('run1', false);
   const callsAfterFirst = h.state.calls.filter((c) => c.method === 'GetCascadeTrajectory').length;
-  const quotaCallsAfterFirst = h.state.calls.filter((c) => c.method === 'RetrieveUserQuotaSummary').length;
+  const quotaCallsAfterFirst = h.state.calls.filter((c) => c.method === 'RetrieveUserQuotaSummary');
   assert.equal(callsAfterFirst, 1);
-  assert.equal(quotaCallsAfterFirst, 1);
+  assert.equal(quotaCallsAfterFirst.length, 1);
+  assert.deepEqual(quotaCallsAfterFirst[0].body, { forceRefresh: false });
 
   // Immediate second background poll must respect cooldown for both trajectory and quota RPC
   await h.buildTelemetryPayloadInternal('run1', false);
   assert.equal(h.state.calls.filter((c) => c.method === 'GetCascadeTrajectory').length, 1);
   assert.equal(h.state.calls.filter((c) => c.method === 'RetrieveUserQuotaSummary').length, 1);
 
-  // Manual forceRefresh=true bypasses cooldown immediately
+  // Manual forceRefresh=true bypasses cooldown immediately and forwards forceRefresh: true
   await h.buildTelemetryPayloadInternal('run1', true);
   assert.equal(h.state.calls.filter((c) => c.method === 'GetCascadeTrajectory').length, 2);
-  assert.equal(h.state.calls.filter((c) => c.method === 'RetrieveUserQuotaSummary').length, 2);
+  const quotaCallsAfterManual = h.state.calls.filter((c) => c.method === 'RetrieveUserQuotaSummary');
+  assert.equal(quotaCallsAfterManual.length, 2);
+  assert.deepEqual(quotaCallsAfterManual[1].body, { forceRefresh: true });
+});
+
+test('RetrieveUserQuotaSummary forwards forceRefresh flag and caches successful responses for 60s', async () => {
+  let fakeNow = Date.parse('2026-12-01T12:00:00Z');
+  const h = backendHarness({
+    clock: () => fakeNow,
+    quotaSummary: {
+      groups: [
+        {
+          displayName: 'Gemini',
+          buckets: [{ bucketId: 'gemini-5h', window: '5h', remainingFraction: 0.8 }],
+        },
+      ],
+    },
+  });
+
+  await h.buildTelemetryPayloadInternal('none', false);
+  let quotaCalls = h.state.calls.filter((c) => c.method === 'RetrieveUserQuotaSummary');
+  assert.equal(quotaCalls.length, 1);
+  assert.deepEqual(quotaCalls[0].body, { forceRefresh: false });
+
+  // Within the 60s TTL window, background polls reuse cache without calling LS again
+  fakeNow += 59_000;
+  await h.buildTelemetryPayloadInternal('none', false);
+  quotaCalls = h.state.calls.filter((c) => c.method === 'RetrieveUserQuotaSummary');
+  assert.equal(quotaCalls.length, 1);
+
+  // Explicit manual refresh bypasses cache and forwards forceRefresh: true
+  await h.buildTelemetryPayloadInternal('none', true);
+  quotaCalls = h.state.calls.filter((c) => c.method === 'RetrieveUserQuotaSummary');
+  assert.equal(quotaCalls.length, 2);
+  assert.deepEqual(quotaCalls[1].body, { forceRefresh: true });
+
+  // After 60s elapse, next background poll refreshes with forceRefresh: false
+  fakeNow += 60_000;
+  await h.buildTelemetryPayloadInternal('none', false);
+  quotaCalls = h.state.calls.filter((c) => c.method === 'RetrieveUserQuotaSummary');
+  assert.equal(quotaCalls.length, 3);
+  assert.deepEqual(quotaCalls[2].body, { forceRefresh: false });
 });
 
 test('BUG-09, BUG-14 & BUG-15: SemVer 2.0 prerelease/build ordering, future-only exhausted quota inference, and <6h dual-bucket classification', async () => {
@@ -1187,12 +1229,25 @@ test('P2 audit fixes: standalone sqlite/proto-wire primitives, structured liveAc
   const varState = { off: 0 };
   assert.equal(protoWire.readProtoVarint(new Uint8Array([0xac, 0x02]), varState), 300n);
 
-  // 2. Bilingual dictionary 100% key parity (en-US & pt-BR)
+  // 2. Bilingual dictionary 100% key parity (en-US & pt-BR) and zero legacy OAuth/account-switcher remnants
   const { I18N_MESSAGES_PT_BR } = await import('../ui/dashboard/i18n/pt-BR.js');
   const { I18N_MESSAGES_EN_US } = await import('../ui/dashboard/i18n/en-US.js');
   const ptKeys = Object.keys(I18N_MESSAGES_PT_BR).sort();
   const enKeys = Object.keys(I18N_MESSAGES_EN_US).sort();
   assert.deepEqual(enKeys, ptKeys);
+  assert.equal(
+    enKeys.some((k) => k === 'settings.subTab.account' || k.startsWith('settings.account.')),
+    false,
+    'Legacy OAuth/account-switcher i18n keys must remain removed'
+  );
+  const dashboardHtmlPath = fileURLToPath(new URL('../mcp/dist/dashboard.html', import.meta.url));
+  if (fs.existsSync(dashboardHtmlPath)) {
+    const bundledHtml = fs.readFileSync(dashboardHtmlPath, 'utf8');
+    assert.equal(bundledHtml.includes('settings.account.'), false);
+    assert.equal(bundledHtml.includes('settings.subTab.account'), false);
+    assert.equal(bundledHtml.includes('Antigravity refresh token'), false);
+    assert.equal(bundledHtml.includes('OAuth credential'), false);
+  }
 
   // 3. Structured liveActivity, agent badges/labels, turn media, and en-US SVG charts (zero Chinese leakage)
   const { createMockDom } = await import('./mock-dom.mjs');

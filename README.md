@@ -8,7 +8,7 @@ Native plugins for [Google Antigravity](https://antigravity.google) by [anderson
 | :--- | :--- | :--- |
 | [`claude-agent`](./plugins/claude-agent) | `0.6.1` | Agent-driven Claude Code monitor and Antigravity bridge powered by `@agentclientprotocol/claude-agent-acp`, with streaming responses, grouped tool timelines, diffs, permission approvals, automatic async reply delivery, and scoped session archiving and persistence across sidebar and side pane. |
 | [`gitlab`](./plugins/gitlab) | `0.6.1` | Work on GitLab merge requests, comments, draft notes, pipelines, jobs, and labels with an interactive MR Dashboard (adaptive live sync, multi-repo tracking, isolated worktree checkout, hierarchical diff file tree, Global sidebar & side pane) across `gitlab.com` and self-hosted GitLab instances. |
-| [`usage-monitor`](./plugins/usage-monitor) | `2.0.2` | Local offline MCP App and CLI `statusLine` monitor for token usage, generation speed (`tok/s`), TTFT, context breakdown, quota pace, and Session Health diagnostics (left sidebar `global`, right side pane `aux_pane`, and inline chat health card). |
+| [`usage-monitor`](./plugins/usage-monitor) | `2.0.3` | Local offline MCP App and CLI `statusLine` monitor for token usage, generation speed (`tok/s`), TTFT, context breakdown, quota pace, and Session Health diagnostics (left sidebar `global`, right side pane `aux_pane`, and inline chat health card). |
 
 ## Prerequisites
 
@@ -22,7 +22,7 @@ Install any plugin directly at its immutable release tag with `agy`:
 ```bash
 agy plugin install https://github.com/anderson-spider/spider-antigravity-mods/tree/claude-agent-v0.6.1/plugins/claude-agent
 agy plugin install https://github.com/anderson-spider/spider-antigravity-mods/tree/gitlab-v0.6.1/plugins/gitlab
-agy plugin install https://github.com/anderson-spider/spider-antigravity-mods/tree/usage-monitor-v2.0.2/plugins/usage-monitor
+agy plugin install https://github.com/anderson-spider/spider-antigravity-mods/tree/usage-monitor-v2.0.3/plugins/usage-monitor
 ```
 
 Alternatively, install the latest `main` subdirectory or verify and unpack the lean GitHub Release `.zip` archive (which ships runtime-only files without `tests/` or screenshots, accompanied by `.sha256` checksums and GitHub build provenance attestations):

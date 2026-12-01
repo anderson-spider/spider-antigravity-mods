@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.0.3 - 2026-12-01
+
+### Changed
+
+- **Quota Polling Hygiene (`backend/ls-rpc.mjs`, `backend/config.mjs`):** Forward the caller's `forceRefresh` flag to `RetrieveUserQuotaSummary` (`{ forceRefresh: Boolean(forceRefresh) }`) instead of hardcoding `true` on every background poll, and increase `QUOTA_CACHE_TTL_MS` from `10s` to `60s` so only explicit user refreshes bypass Language Server quota caching.
+- **Dead i18n Cleanup (`ui/dashboard/i18n/en-US.js`, `ui/dashboard/i18n/pt-BR.js`, `mcp/dist/`):** Remove 47 unused legacy `settings.account.*` and `settings.subTab.account` OAuth/account-switcher i18n strings and rebuild the self-contained MCP App HTML bundles.
+
 ## 2.0.2 - 2026-11-30
 
 ### Changed
