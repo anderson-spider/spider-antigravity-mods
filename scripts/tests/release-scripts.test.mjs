@@ -654,6 +654,10 @@ describe('build-site.mjs', () => {
     assert.equal(localRes.pluginsCount, 4);
     assert.ok(existsSync(join(outLocal, 'marketplace.json')));
     assert.ok(existsSync(join(outLocal, 'updates.json')));
+    const localHtml = readFileSync(localRes.indexPath, 'utf8');
+    assert.ok(!localHtml.includes('—'), 'Local generated HTML must not contain em-dashes');
+    assert.ok(localHtml.includes('https://github.com/pingdotgg/t3code'));
+    assert.ok(localHtml.includes('T3 Code (pingdotgg/t3code)'));
 
     const emptyOut = makeTempDir('site-empty-');
     writeFileSync(

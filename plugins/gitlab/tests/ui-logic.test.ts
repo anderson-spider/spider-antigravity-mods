@@ -3,16 +3,36 @@ import { ServerBridge } from '../ui/src/bridge.ts'
 import { buildSplitPairs, parseUnifiedDiff, tokenizeCode } from '../ui/src/lib/diff.ts'
 import { buildDiffFileTree, filterDiffFiles, splitFilePath } from '../ui/src/lib/fileTree.ts'
 import {
+  DEFAULT_DISCUSSION_FILTER,
+  discussionTimestamp,
+  filterAndSortDiscussions,
+} from '../ui/src/lib/discussions.ts'
+import {
+  UNTRUSTED_DATA_NOTE,
   buildAttachContext,
+  buildDiffLineContextItem,
+  buildDiscussionContextItem,
+  buildFixDiscussionPrompt,
+  buildFixJobPrompt,
   buildHandoffPrompt,
   buildHandoffRef,
+  buildJobContextItem,
+  buildMrContextItem,
+  canFixDiscussion,
+  composeChatContextPayload,
+  formatDiscussionLocation,
   getHandoffButtons,
+  isBotAuthor,
+  isBotDiscussion,
   resolveHandoffMode,
   resolveHandoffOutcomeToast,
+  toggleChatContextItem,
+  truncateBounded,
+  upsertChatContextItem,
 } from '../ui/src/lib/handoff.ts'
 import { parseMarkdown, toggleMarkdownCheckbox } from '../ui/src/lib/markdown.ts'
 import { filterAndSortMrs, formatRelativeTime, groupMrs, parseSearchQuery, readinessScore } from '../ui/src/lib/query.ts'
-import type { DiffFile, MrListItem } from '../ui/src/types.ts'
+import type { DiffFile, DiscussionItem, MrListItem, PipelineJob } from '../ui/src/types.ts'
 import { expect, test } from './expect.ts'
 
 const sampleMr = (overrides: Partial<MrListItem>): MrListItem => ({
@@ -488,4 +508,207 @@ test('resolveHandoffOutcomeToast covers copy, direct, and hybrid outcomes', () =
     detail: ref,
     tone: 'error',
   })
+  expect(resolveHandoffOutcomeToast({ mode: 'direct', sent: true, attached: false, copied: false, ref, target: 'current' })).toEqual({
+    title: 'Sent to current conversation',
+    detail: ref,
+    tone: 'success',
+  })
+})
+
+test('bot detection, fixability rules, and location formatting handle bots, resolved threads, and line anchors', () => {
+  expect(isBotAuthor('bob', true)).toBe(true)
+  expect(isBotAuthor('ci-knife')).toBe(true)
+  expect(isBotAuthor('renovate-bot')).toBe(true)
+  expect(isBotAuthor('project_42_bot_abc')).toBe(true)
+  expect(isBotAuthor('gabriel5.nascim')).toBe(false)
+
+  const openThread: DiscussionItem = {
+    id: 'd1',
+    resolvable: true,
+    resolved: false,
+    at: { path: 'src/Card.kt', line: 236 },
+    notes: [{ id: 1, author: 'gabriel5.nascim', createdAt: '2026-12-01T10:00:00Z', body: 'Use fallback' }],
+  }
+  const resolvedThread: DiscussionItem = { ...openThread, id: 'd2', resolved: true }
+  const generalHuman: DiscussionItem = {
+    id: 'd3',
+    resolvable: false,
+    resolved: false,
+    notes: [{ id: 2, author: 'alice', createdAt: '2026-12-01T10:05:00Z', body: 'Please check showcase' }],
+  }
+  const botNote: DiscussionItem = {
+    id: 'd4',
+    resolvable: false,
+    resolved: false,
+    notes: [{ id: 3, author: 'ci-knife', createdAt: '2026-12-01T09:00:00Z', body: 'Checks summary' }],
+  }
+
+  expect(isBotDiscussion(botNote)).toBe(true)
+  expect(isBotDiscussion(openThread)).toBe(false)
+  expect(canFixDiscussion(openThread)).toBe(true)
+  expect(canFixDiscussion(generalHuman)).toBe(true)
+  expect(canFixDiscussion(resolvedThread)).toBe(false)
+  expect(canFixDiscussion(botNote)).toBe(false)
+
+  expect(formatDiscussionLocation({ path: 'src/a.ts', line: 12 })).toBe('src/a.ts:12')
+  expect(formatDiscussionLocation({ path: 'src/a.ts', oldLine: 9 })).toBe('src/a.ts:L9 (before)')
+  expect(formatDiscussionLocation({ path: 'src/a.ts' })).toBe('src/a.ts')
+  expect(formatDiscussionLocation(undefined)).toBe(null)
+})
+
+test('granular Fix prompts and new MR handoffs (conflicts, explain) include context, bounds, and untrusted warning', () => {
+  const detail = {
+    host: 'gitlab.example.com',
+    project: 'group/app',
+    iid: 42,
+    title: 'Migrate image loader',
+    source: 'feat/images',
+    target: 'main',
+    url: 'https://gitlab.example.com/group/app/-/merge_requests/42',
+    blockers: ['conflicts'],
+    pipeline: { id: 9001, status: 'failed', jobs: [], downstream: [] },
+    activeWorktree: { path: '/tmp/wt/app', branch: 'feat/images' },
+  }
+
+  const thread: DiscussionItem = {
+    id: 'd1',
+    resolvable: true,
+    resolved: false,
+    at: { path: 'src/Card.kt', line: 236 },
+    notes: [
+      { id: 1, author: 'reviewer', createdAt: '2026-12-01T10:00:00Z', body: 'Pass placeholder and error fallback.' },
+      { id: 2, author: 'author', createdAt: '2026-12-01T10:02:00Z', body: 'Will update.' },
+    ],
+  }
+  const discPrompt = buildFixDiscussionPrompt(detail, thread)
+  expect(discPrompt).toContain('`src/Card.kt:236`')
+  expect(discPrompt).toContain('/tmp/wt/app')
+  expect(discPrompt).toContain(UNTRUSTED_DATA_NOTE)
+  expect(discPrompt).toContain('@reviewer: Pass placeholder and error fallback.')
+
+  const job: PipelineJob = {
+    id: 777,
+    name: 'unit-tests',
+    stage: 'test',
+    status: 'failed',
+    url: 'https://gitlab.example.com/group/app/-/jobs/777',
+  }
+  const jobWithLog = buildFixJobPrompt(detail, job, 'AssertionError: expected 1 to equal 2')
+  expect(jobWithLog).toContain('failing CI job `unit-tests`')
+  expect(jobWithLog).toContain('AssertionError: expected 1 to equal 2')
+  expect(jobWithLog).toContain(UNTRUSTED_DATA_NOTE)
+
+  const jobNoLog = buildFixJobPrompt(detail, job)
+  expect(jobNoLog).toContain('gitlab_job_log')
+  expect(jobNoLog).toContain('jobId 777')
+
+  const longText = 'x'.repeat(250)
+  const bounded = truncateBounded(longText, 100)
+  expect(bounded.startsWith('x'.repeat(100))).toBe(true)
+  expect(bounded).toContain('(150 more characters omitted)')
+
+  const conflictsPrompt = buildHandoffPrompt('conflicts', detail)
+  expect(conflictsPrompt).toContain('has merge conflicts with target branch `main`')
+  expect(conflictsPrompt).toContain('/tmp/wt/app')
+
+  const explainPrompt = buildHandoffPrompt('explain', detail)
+  expect(explainPrompt).toContain('Explain GitLab MR !42')
+  expect(explainPrompt).toContain('Explain only — do not modify files')
+
+  expect(getHandoffButtons('direct', { pipelineStatus: 'success', unresolvedCount: 0, conflicts: true }).map((b) => b.kind)).toEqual([
+    'review',
+    'conflicts',
+  ])
+  expect(getHandoffButtons('copy', { pipelineStatus: 'success', unresolvedCount: 0, conflicts: true }).map((b) => b.label)).toEqual([
+    'Copy review',
+    'Copy resolve conflicts',
+  ])
+})
+
+test('accumulative chat context builders deduplicate MR headers, toggle/upsert cleanly, and clear to empty', () => {
+  const detail = {
+    host: 'gitlab.example.com',
+    project: 'group/app',
+    iid: 42,
+    title: 'Migrate image loader',
+    source: 'feat/images',
+    target: 'main',
+    url: 'https://gitlab.example.com/group/app/-/merge_requests/42',
+    blockers: [],
+    pipeline: { id: 9001, status: 'failed', jobs: [], downstream: [] },
+    activeWorktree: null,
+  }
+  const mrItem = buildMrContextItem(detail)
+  const discItem = buildDiscussionContextItem(detail, {
+    id: 'd1',
+    resolvable: true,
+    resolved: false,
+    at: { path: 'src/Card.kt', line: 10 },
+    notes: [{ id: 1, author: 'bob', createdAt: '2026-12-01T10:00:00Z', body: 'Check null safety' }],
+  })
+  const jobItem = buildJobContextItem(detail, { id: 88, name: 'lint', stage: 'lint', status: 'failed' }, 'Missing semicolon')
+  const lineItem = buildDiffLineContextItem(detail, { path: 'src/Card.kt', line: 15, snippet: '+val x = 1', note: 'Why nullable?' })
+
+  const step1 = toggleChatContextItem([], mrItem)
+  expect(step1.added).toBe(true)
+  const step2 = toggleChatContextItem(step1.items, discItem)
+  const step3 = toggleChatContextItem(step2.items, jobItem)
+  const step4 = upsertChatContextItem(step3.items, lineItem)
+  const step5 = upsertChatContextItem(step4, { ...lineItem, body: 'Updated line body' })
+  expect(step5).toHaveLength(4)
+
+  const payload = composeChatContextPayload(step5)
+  expect(payload).toContain(UNTRUSTED_DATA_NOTE)
+  expect(payload.match(/GitLab MR group\/app!42 \(gitlab\.example\.com\)/g)).toHaveLength(1)
+  expect(payload).toContain('@bob: Check null safety')
+  expect(payload).toContain('Missing semicolon')
+  expect(payload).toContain('Updated line body')
+
+  const removed = toggleChatContextItem(step5, discItem)
+  expect(removed.added).toBe(false)
+  expect(removed.items).toHaveLength(3)
+  expect(composeChatContextPayload([])).toBe('')
+})
+
+test('filterAndSortDiscussions hides resolved & bots by default and supports newest/oldest sorting', () => {
+  const openHuman: DiscussionItem = {
+    id: 'open-old',
+    resolvable: true,
+    resolved: false,
+    notes: [{ id: 1, author: 'bob', createdAt: '2026-12-01T08:00:00Z', body: 'Older open' }],
+  }
+  const generalHuman: DiscussionItem = {
+    id: 'general-new',
+    resolvable: false,
+    resolved: false,
+    notes: [
+      { id: 2, author: 'alice', createdAt: '2026-12-01T09:00:00Z', body: 'Initial' },
+      { id: 3, author: 'bob', createdAt: '2026-12-01T11:00:00Z', body: 'Latest reply' },
+    ],
+  }
+  const resolvedHuman: DiscussionItem = {
+    id: 'resolved',
+    resolvable: true,
+    resolved: true,
+    notes: [{ id: 4, author: 'alice', createdAt: '2026-12-01T10:00:00Z', body: 'Done' }],
+  }
+  const botComment: DiscussionItem = {
+    id: 'bot',
+    resolvable: false,
+    resolved: false,
+    notes: [{ id: 5, author: 'ci-knife', authorBot: true, createdAt: '2026-12-01T12:00:00Z', body: 'CI' }],
+  }
+
+  expect(discussionTimestamp(generalHuman)).toBe(Date.parse('2026-12-01T11:00:00Z'))
+
+  const all = [openHuman, generalHuman, resolvedHuman, botComment]
+  const def = filterAndSortDiscussions(all, DEFAULT_DISCUSSION_FILTER, 'newest')
+  expect(def.visible.map((d) => d.id)).toEqual(['general-new', 'open-old'])
+  expect(def.hiddenCount).toBe(2)
+  expect(def.resolvedCount).toBe(1)
+  expect(def.botCount).toBe(1)
+
+  const oldestWithAll = filterAndSortDiscussions(all, { showResolved: true, showBots: true }, 'oldest')
+  expect(oldestWithAll.visible.map((d) => d.id)).toEqual(['open-old', 'resolved', 'general-new', 'bot'])
+  expect(oldestWithAll.hiddenCount).toBe(0)
 })
