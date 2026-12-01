@@ -46,17 +46,23 @@ const CURATED_EDITORIAL = {
   gitlab: {
     headline: 'Merge request review in your editor',
     summary:
-      'Review diffs, draft comments, inspect CI job logs, and check out isolated review worktrees across gitlab.com and self-hosted GitLab.',
+      'Review diffs, fix individual comments or failing CI jobs in one click, manage inline replies and drafts, and check out isolated worktrees across gitlab.com and self-hosted GitLab.',
     surfacesLabel: 'Global sidebar, side pane, 7 MCP tools',
     highlights: [
-      'Multi-project MR queue with adaptive polling, qualifier search, and Saved Views.',
-      'Path-compressed diff tree with Viewed tracking, inline threads, and batch draft publishing.',
-      'Host-isolated token mapping that sends each credential only to its paired GitLab host.',
+      'Granular Fix and accumulative Add to chat handoffs on review threads, failing CI jobs (with auto-fetched error logs), and diff lines, plus Resolve conflicts and Explain MR.',
+      'Multi-project MR queue with adaptive polling, qualifier search, Saved Views, and T3 Code-style Bot/Resolved filters with Newest/Oldest discussion sorting.',
+      'Path-compressed diff tree with Viewed tracking, inline replies/edits, batch draft publishing, and host-isolated token mapping.',
     ],
     tabLabels: {
       'mr-dashboard-summary.png': 'Summary',
       'mr-code-diff.png': 'Code diff',
       'mr-discussions.png': 'Discussions',
+    },
+    attribution: {
+      prefix: 'Review actions and discussion filtering UX inspired by',
+      repoLabel: 'T3 Code (pingdotgg/t3code)',
+      repoUrl: 'https://github.com/pingdotgg/t3code',
+      suffix: '(MIT).',
     },
   },
   'claude-agent': {
@@ -349,6 +355,7 @@ function enrichPlugin({ catalogEntry, updateInfo, repo, pluginsDir, outDir }) {
     highlights: editorial?.highlights || [],
     schematic: editorial?.schematic || null,
     setupNote,
+    attribution: editorial?.attribution || null,
     releaseNotes: sanitizeCopyText(updateInfo?.releaseNotes || ''),
     screenshots,
   };
@@ -527,6 +534,16 @@ function renderPluginBands(plugins) {
                 .join('')}</ul>`
             : '';
 
+        const attributionMarkup = p.attribution
+          ? `<p class="plugin-credit-note">${escapeHtml(p.attribution.prefix)} <a href="${escapeHtml(p.attribution.repoUrl)}">${escapeHtml(p.attribution.repoLabel)}</a> ${escapeHtml(p.attribution.suffix)}${
+              p.attribution.secondaryUrl && p.attribution.secondaryLabel
+                ? ` <a href="${escapeHtml(p.attribution.secondaryUrl)}">${escapeHtml(p.attribution.secondaryLabel)}</a>${
+                    p.attribution.secondarySuffix ? ` ${escapeHtml(p.attribution.secondarySuffix)}` : ''
+                  }`
+                : ''
+            }</p>`
+          : '';
+
         const releaseDisclosure = p.releaseNotes
           ? `<details class="release-details">
               <summary class="release-summary">Release notes for v${escapeHtml(p.version)}</summary>
@@ -601,6 +618,7 @@ function renderPluginBands(plugins) {
             <p class="plugin-desc">${escapeHtml(p.description)}</p>
             ${highlightsMarkup}
             <p class="plugin-setup-note">${escapeHtml(p.setupNote)}</p>
+            ${attributionMarkup}
             ${renderCopyBlock({
               codeId: `pl-cmd-${p.name}`,
               codeText: p.installCmd,

@@ -1073,6 +1073,23 @@ kbd {
   max-inline-size: 65ch;
 }
 
+.plugin-credit-note {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  max-inline-size: 65ch;
+}
+
+.plugin-credit-note a {
+  color: var(--text);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.plugin-credit-note a:hover {
+  color: var(--accent);
+}
+
 .plugin-actions {
   display: flex;
   flex-wrap: wrap;

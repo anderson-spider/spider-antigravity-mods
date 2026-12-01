@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.8.0 - 2026-12-01
+
+- Add granular **Fix** and accumulative **Add to chat** (`Copy fix` / `Copy context` in `global` sidebar) actions on review discussions (`DiscussionsTab` and inline `CodeDiffTab` threads) and failing/canceled CI jobs (`SummaryTab`, auto-fetching `errors` log excerpts on demand with a `Preparing…` indicator).
+- Route granular `Fix` handoffs to the active conversation in `aux_pane` while keeping broad MR handoffs (`Review MR`, `Explain MR`, `Fix pipeline`, `Address N`, `Resolve conflicts`) opening new background conversations (`target: 'new'`), and add an `In chat (N)` clearable chip when multiple context items are attached.
+- Add inline **Reply** (with draft support), inline **Edit** for your own notes and private draft notes, and **Add to chat** directly inside the line-diff composer (`CodeDiffTab`).
+- Add **Resolve conflicts** (when `conflicts` is true) and **Explain MR** / **Close MR** (with 2-click inline confirmation) / **Reopen MR** / **Copy link** / **Copy !iid** in the MR header overflow menu across all MR states.
+- Upgrade `DiscussionsTab` with T3 Code-style **Filter** (`Bot comments` and `Resolved` checkboxes hidden by default, propagating `author.bot` from `gitlab_ui_detail`), **Newest first / Oldest first** sorting, and 1-line collapsible resolved threads.
+- Credit [T3 Code](https://github.com/pingdotgg/t3code) (`pingdotgg/t3code`, MIT) for inspiring the granular review actions and discussion filtering UX.
+
 ## 0.7.0 - 2026-12-01
 
 - Expose explicit copy-to-clipboard Agent Handoff buttons (`Copy review`, `Copy fix CI`, `Copy N threads`) in the `global` sidebar (and any host without `ui/message` or `updateModelContext`), complete with copy icons, transient check confirmation on the clicked button, and accurate clipboard failure messaging, while keeping `Attach` scoped to conversation panes.

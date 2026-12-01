@@ -1,9 +1,11 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { buildSplitPairs, parseUnifiedDiff, tokenizeCode, type DiffLine } from '../lib/diff.ts'
 import { buildDiffFileTree, filterDiffFiles, splitFilePath, type DiffTreeNode } from '../lib/fileTree.ts'
-import type { DiffFile, DiffMode, MrDetail } from '../types.ts'
+import { canFixDiscussion, type HandoffMode } from '../lib/handoff.ts'
+import type { DiffFile, DiffMode, DiscussionItem, MrDetail } from '../types.ts'
 import {
   Avatar,
+  ChatPlusIcon,
   CheckIcon,
   ChevronIcon,
   ChevronsUpDownIcon,
@@ -11,6 +13,8 @@ import {
   CommentIcon,
   CopyIcon,
   FolderIcon,
+  HammerIcon,
+  PenIcon,
   SearchIcon,
   SidebarIcon,
   WrapTextIcon,
@@ -34,7 +38,19 @@ function HighlightedCode({ text }: { text: string }) {
   )
 }
 
-type LineTarget = { path: string; line?: number; oldLine?: number }
+type LineTarget = { path: string; line?: number; oldLine?: number; snippet: string }
+
+function formatHunkSnippet(lines: readonly DiffLine[], centerIdx: number): string {
+  const start = Math.max(0, centerIdx - 3)
+  const end = Math.min(lines.length, centerIdx + 4)
+  return lines
+    .slice(start, end)
+    .map((l) => {
+      const prefix = l.type === 'add' ? '+' : l.type === 'del' ? '-' : ' '
+      return `${prefix}${l.text}`
+    })
+    .join('\n')
+}
 
 export function CodeDiffTab({
   detail,
@@ -45,6 +61,12 @@ export function CodeDiffTab({
   showFileIndex,
   viewedPaths,
   busy,
+  handoffBusy,
+  fixingKey,
+  copiedItemKey,
+  handoffMode,
+  canUpdateContext,
+  attachedIds,
   jumpTarget,
   onChangeDiffMode,
   onToggleFileIndex,
@@ -52,6 +74,9 @@ export function CodeDiffTab({
   onCopyText,
   onOpenLink,
   onRunAction,
+  onFixDiscussion,
+  onAddDiscussionToChat,
+  onAddLineToChat,
 }: {
   detail: MrDetail
   files: DiffFile[] | null
@@ -61,6 +86,12 @@ export function CodeDiffTab({
   showFileIndex: boolean
   viewedPaths: ReadonlySet<string>
   busy: boolean
+  handoffBusy: boolean
+  fixingKey: string | null
+  copiedItemKey: string | null
+  handoffMode: HandoffMode
+  canUpdateContext: boolean
+  attachedIds: ReadonlySet<string>
   jumpTarget?: { path: string; seq: number } | null
   onChangeDiffMode: (mode: DiffMode) => void
   onToggleFileIndex: () => void
@@ -68,6 +99,9 @@ export function CodeDiffTab({
   onCopyText?: (text: string, label: string) => void
   onOpenLink: (url: string) => void
   onRunAction: (action: string, extra?: Record<string, unknown>) => Promise<void>
+  onFixDiscussion: (discussion: DiscussionItem) => Promise<void>
+  onAddDiscussionToChat: (discussion: DiscussionItem) => Promise<void>
+  onAddLineToChat: (input: { path: string; line?: number; oldLine?: number; snippet: string; note?: string }) => Promise<void>
 }) {
   const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set())
   const [collapsedDirs, setCollapsedDirs] = useState<Set<string>>(() => new Set())
@@ -77,6 +111,9 @@ export function CodeDiffTab({
   const [highlightedPath, setHighlightedPath] = useState<string | null>(null)
   const [composer, setComposer] = useState<LineTarget | null>(null)
   const [commentText, setCommentText] = useState('')
+  const [replyingId, setReplyingId] = useState<string | null>(null)
+  const [replyText, setReplyText] = useState('')
+  const [editingNote, setEditingNote] = useState<{ kind: 'note' | 'draft'; id: number; body: string } | null>(null)
   const highlightTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   useEffect(() => {
@@ -186,6 +223,30 @@ export function CodeDiffTab({
     setComposer(null)
   }
 
+  const submitReply = async (discussionId: string, draft: boolean) => {
+    const body = replyText.trim()
+    if (!body) return
+    await onRunAction('reply', { discussionId, body, draft })
+    setReplyText('')
+    setReplyingId(null)
+  }
+
+  const submitEdit = async () => {
+    if (!editingNote) return
+    const body = editingNote.body.trim()
+    if (!body) return
+    await onRunAction('edit_note', {
+      noteId: editingNote.id,
+      body,
+      draft: editingNote.kind === 'draft',
+    })
+    setEditingNote(null)
+  }
+
+  const mrKey = `${detail.host}:${detail.project}:${detail.iid}`
+  const canEditAuthor = (author: string) =>
+    Boolean(detail.currentUser && author.toLowerCase() === detail.currentUser.toLowerCase())
+
   const renderTreeNodes = (nodes: readonly DiffTreeNode[], depth: number) =>
     nodes.map((node) => {
       if (node.kind === 'dir') {
@@ -279,64 +340,257 @@ export function CodeDiffTab({
           }}
         >
           <div className="stack diff-inline-panel" style={{ gap: 8 }}>
-            {threads.map((th) => (
-              <div key={th.id} className="card">
-                <div className="card-header">
-                  <span style={{ color: 'var(--fg-secondary)', fontSize: 'var(--text-sm)' }}>
-                    Line {lineNum ?? oldNum} · {th.resolved ? 'Resolved' : 'Unresolved'}
-                  </span>
-                  {th.resolvable ? (
-                    <button
-                      type="button"
-                      className="btn btn-xs"
-                      disabled={busy}
-                      onClick={() => void onRunAction(th.resolved ? 'unresolve' : 'resolve', { discussionId: th.id })}
-                    >
-                      {th.resolved ? 'Unresolve' : 'Resolve'}
-                    </button>
-                  ) : null}
-                </div>
-                {th.notes.map((n, ni) => (
-                  <div
-                    key={n.id}
-                    className="card-pad stack"
-                    style={{
-                      gap: 4,
-                      background: 'var(--bg-primary)',
-                      borderTop: ni > 0 ? '1px solid var(--bd-subtle)' : undefined,
-                    }}
-                  >
-                    <div className="row" style={{ gap: 6 }}>
-                      <Avatar username={n.author} size={16} />
-                      <strong>{n.author}</strong>
-                    </div>
-                    <div style={{ paddingLeft: 22 }}>
-                      <MarkdownView source={n.body} onOpenLink={onOpenLink} />
+            {threads.map((th) => {
+              const chatId = `discussion:${mrKey}:${th.id}`
+              const fixKey = `fix:discussion:${th.id}`
+              const isAttached = canUpdateContext && attachedIds.has(chatId)
+              const isFixing = fixingKey === fixKey
+              const isCopiedFix = copiedItemKey === fixKey
+              const isCopiedChat = copiedItemKey === chatId
+              return (
+                <div key={th.id} className="card">
+                  <div className="card-header" style={{ flexWrap: 'wrap' }}>
+                    <span style={{ color: 'var(--fg-secondary)', fontSize: 'var(--text-sm)' }}>
+                      Line {lineNum ?? oldNum} · {th.resolved ? 'Resolved' : 'Unresolved'}
+                    </span>
+                    <div className="row" style={{ gap: 4 }}>
+                      {canFixDiscussion(th) ? (
+                        <button
+                          type="button"
+                          className="btn btn-xs btn-ghost"
+                          disabled={handoffBusy}
+                          title={
+                            handoffMode === 'copy'
+                              ? 'Copy prompt to address this review comment'
+                              : 'Send this review comment to the current agent conversation to fix'
+                          }
+                          onClick={() => void onFixDiscussion(th)}
+                        >
+                          {isCopiedFix ? <CheckIcon size={11} /> : handoffMode === 'copy' ? <CopyIcon /> : <HammerIcon size={11} />}
+                          <span>{isFixing ? 'Preparing…' : handoffMode === 'copy' ? 'Copy fix' : 'Fix'}</span>
+                        </button>
+                      ) : null}
+                      {th.resolvable ? (
+                        <button
+                          type="button"
+                          className="btn btn-xs"
+                          disabled={busy}
+                          onClick={() => void onRunAction(th.resolved ? 'unresolve' : 'resolve', { discussionId: th.id })}
+                        >
+                          {th.resolved ? 'Unresolve' : 'Resolve'}
+                        </button>
+                      ) : null}
+                      <button
+                        type="button"
+                        className={`btn btn-xs ${isAttached ? 'btn-active' : 'btn-ghost'}`}
+                        disabled={handoffBusy}
+                        title={
+                          canUpdateContext
+                            ? isAttached
+                              ? 'Remove this discussion from pending chat context'
+                              : 'Add this discussion to your next chat message'
+                            : 'Copy this discussion formatted for an agent conversation'
+                        }
+                        onClick={() => void onAddDiscussionToChat(th)}
+                      >
+                        {isAttached || isCopiedChat ? (
+                          <CheckIcon size={11} />
+                        ) : canUpdateContext ? (
+                          <ChatPlusIcon size={11} />
+                        ) : (
+                          <CopyIcon />
+                        )}
+                        <span>{canUpdateContext ? (isAttached ? 'Added' : 'Add to chat') : 'Copy context'}</span>
+                      </button>
                     </div>
                   </div>
-                ))}
-              </div>
-            ))}
-
-            {drafts.map((dr) => (
-              <div
-                key={dr.id}
-                className="row-between card-pad"
-                style={{
-                  borderRadius: 7,
-                  border: '1px solid color-mix(in srgb, var(--fg-info) 45%, transparent)',
-                  background: 'color-mix(in srgb, var(--fg-info) 8%, var(--bg-primary))',
-                }}
-              >
-                <div className="row" style={{ gap: 8, minWidth: 0, flex: 1 }}>
-                  <span className="pill pill-info">Draft</span>
-                  <MarkdownView source={dr.body} onOpenLink={onOpenLink} />
+                  {th.notes.map((n, ni) => {
+                    const isEditing = editingNote?.kind === 'note' && editingNote.id === n.id
+                    return (
+                      <div
+                        key={n.id}
+                        className="card-pad stack"
+                        style={{
+                          gap: 4,
+                          background: 'var(--bg-primary)',
+                          borderTop: ni > 0 ? '1px solid var(--bd-subtle)' : undefined,
+                        }}
+                      >
+                        <div className="row-between">
+                          <div className="row" style={{ gap: 6 }}>
+                            <Avatar username={n.author} size={16} />
+                            <strong>{n.author}</strong>
+                          </div>
+                          {canEditAuthor(n.author) && !isEditing ? (
+                            <button
+                              type="button"
+                              className="btn btn-ghost btn-xs"
+                              disabled={busy}
+                              title="Edit comment"
+                              onClick={() => setEditingNote({ kind: 'note', id: n.id, body: n.body })}
+                            >
+                              <PenIcon />
+                              <span>Edit</span>
+                            </button>
+                          ) : null}
+                        </div>
+                        <div style={{ paddingLeft: 22 }}>
+                          {isEditing ? (
+                            <div className="stack" style={{ gap: 6 }}>
+                              <textarea
+                                className="textarea"
+                                rows={2}
+                                autoFocus
+                                value={editingNote.body}
+                                onChange={(e) => setEditingNote({ kind: 'note', id: n.id, body: e.target.value })}
+                                onKeyDown={(e) => {
+                                  if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && editingNote.body.trim() && !busy) {
+                                    e.preventDefault()
+                                    void submitEdit()
+                                  } else if (e.key === 'Escape') {
+                                    setEditingNote(null)
+                                  }
+                                }}
+                              />
+                              <div className="row" style={{ justifyContent: 'flex-end', gap: 6 }}>
+                                <button type="button" className="btn btn-xs" onClick={() => setEditingNote(null)}>
+                                  Cancel
+                                </button>
+                                <button type="button" className="btn btn-xs btn-primary" disabled={busy || !editingNote.body.trim()} onClick={() => void submitEdit()}>
+                                  Save
+                                </button>
+                              </div>
+                            </div>
+                          ) : (
+                            <MarkdownView source={n.body} onOpenLink={onOpenLink} />
+                          )}
+                        </div>
+                      </div>
+                    )
+                  })}
+                  <div className="card-pad" style={{ borderTop: '1px solid var(--bd-subtle)', background: 'var(--bg-secondary)' }}>
+                    {replyingId === th.id ? (
+                      <div className="stack" style={{ gap: 8 }}>
+                        <textarea
+                          className="textarea"
+                          rows={2}
+                          autoFocus
+                          placeholder="Write a reply… (Cmd/Ctrl+Enter to post)"
+                          value={replyText}
+                          onChange={(e) => setReplyText(e.target.value)}
+                          onKeyDown={(e) => {
+                            if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && replyText.trim() && !busy) {
+                              e.preventDefault()
+                              void submitReply(th.id, false)
+                            } else if (e.key === 'Escape') {
+                              setReplyingId(null)
+                              setReplyText('')
+                            }
+                          }}
+                        />
+                        <div className="row" style={{ justifyContent: 'flex-end', gap: 6 }}>
+                          <button
+                            type="button"
+                            className="btn btn-xs"
+                            onClick={() => {
+                              setReplyingId(null)
+                              setReplyText('')
+                            }}
+                          >
+                            Cancel
+                          </button>
+                          <button type="button" className="btn btn-xs" disabled={busy || !replyText.trim()} onClick={() => void submitReply(th.id, true)}>
+                            Save draft
+                          </button>
+                          <button type="button" className="btn btn-xs btn-primary" disabled={busy || !replyText.trim()} onClick={() => void submitReply(th.id, false)}>
+                            Reply
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-xs"
+                        style={{ padding: '2px 4px' }}
+                        onClick={() => {
+                          setReplyingId(th.id)
+                          setReplyText('')
+                        }}
+                      >
+                        Reply…
+                      </button>
+                    )}
+                  </div>
                 </div>
-                <button type="button" className="btn btn-xs" disabled={busy} onClick={() => void onRunAction('publish_draft', { noteId: dr.id })}>
-                  Publish
-                </button>
-              </div>
-            ))}
+              )
+            })}
+
+            {drafts.map((dr) => {
+              const isEditing = editingNote?.kind === 'draft' && editingNote.id === dr.id
+              return (
+                <div
+                  key={dr.id}
+                  className="row-between card-pad"
+                  style={{
+                    borderRadius: 7,
+                    border: '1px solid color-mix(in srgb, var(--fg-info) 45%, transparent)',
+                    background: 'color-mix(in srgb, var(--fg-info) 8%, var(--bg-primary))',
+                    alignItems: 'flex-start',
+                  }}
+                >
+                  <div className="stack" style={{ gap: 6, minWidth: 0, flex: 1 }}>
+                    <div className="row" style={{ gap: 8 }}>
+                      <span className="pill pill-info">Draft</span>
+                      {!isEditing ? <MarkdownView source={dr.body} onOpenLink={onOpenLink} /> : null}
+                    </div>
+                    {isEditing ? (
+                      <div className="stack" style={{ gap: 6 }}>
+                        <textarea
+                          className="textarea"
+                          rows={2}
+                          autoFocus
+                          value={editingNote.body}
+                          onChange={(e) => setEditingNote({ kind: 'draft', id: dr.id, body: e.target.value })}
+                          onKeyDown={(e) => {
+                            if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && editingNote.body.trim() && !busy) {
+                              e.preventDefault()
+                              void submitEdit()
+                            } else if (e.key === 'Escape') {
+                              setEditingNote(null)
+                            }
+                          }}
+                        />
+                        <div className="row" style={{ justifyContent: 'flex-end', gap: 6 }}>
+                          <button type="button" className="btn btn-xs" onClick={() => setEditingNote(null)}>
+                            Cancel
+                          </button>
+                          <button type="button" className="btn btn-xs btn-primary" disabled={busy || !editingNote.body.trim()} onClick={() => void submitEdit()}>
+                            Save draft
+                          </button>
+                        </div>
+                      </div>
+                    ) : null}
+                  </div>
+                  {!isEditing ? (
+                    <div className="row-nowrap" style={{ gap: 4, flexShrink: 0 }}>
+                      <button
+                        type="button"
+                        className="btn btn-xs btn-ghost"
+                        disabled={busy}
+                        title="Edit draft note"
+                        onClick={() => setEditingNote({ kind: 'draft', id: dr.id, body: dr.body })}
+                      >
+                        <PenIcon />
+                        <span>Edit</span>
+                      </button>
+                      <button type="button" className="btn btn-xs" disabled={busy} onClick={() => void onRunAction('publish_draft', { noteId: dr.id })}>
+                        Publish
+                      </button>
+                    </div>
+                  ) : null}
+                </div>
+              )
+            })}
 
             {isComposing ? (
               <div className="card card-pad stack" style={{ gap: 8, borderColor: 'var(--ring-primary)', background: 'var(--bg-primary)' }}>
@@ -347,7 +601,7 @@ export function CodeDiffTab({
                   className="textarea"
                   rows={2}
                   autoFocus
-                  placeholder="Write an inline review comment… (Cmd/Ctrl+Enter to submit)"
+                  placeholder="Write an inline review comment or optional note for chat… (Cmd/Ctrl+Enter to submit)"
                   value={commentText}
                   onChange={(e) => setCommentText(e.target.value)}
                   onKeyDown={(e) => {
@@ -360,23 +614,51 @@ export function CodeDiffTab({
                     }
                   }}
                 />
-                <div className="row" style={{ justifyContent: 'flex-end', gap: 6 }}>
+                <div className="row" style={{ justifyContent: 'space-between', gap: 6 }}>
                   <button
                     type="button"
-                    className="btn btn-sm"
+                    className="btn btn-sm btn-ghost"
+                    disabled={handoffBusy}
+                    title={
+                      canUpdateContext
+                        ? 'Add this line and diff snippet (with optional note) to your next chat message without posting to GitLab'
+                        : 'Copy this line and diff snippet formatted for an agent conversation'
+                    }
                     onClick={() => {
-                      setComposer(null)
-                      setCommentText('')
+                      const target = composer!
+                      void onAddLineToChat({
+                        path: target.path,
+                        ...(target.line !== undefined ? { line: target.line } : {}),
+                        ...(target.oldLine !== undefined ? { oldLine: target.oldLine } : {}),
+                        snippet: target.snippet,
+                        ...(commentText.trim() ? { note: commentText.trim() } : {}),
+                      }).then(() => {
+                        setCommentText('')
+                        setComposer(null)
+                      })
                     }}
                   >
-                    Cancel
+                    {canUpdateContext ? <ChatPlusIcon size={12} /> : <CopyIcon />}
+                    <span>{canUpdateContext ? 'Add to chat' : 'Copy context'}</span>
                   </button>
-                  <button type="button" className="btn btn-sm" disabled={busy || !commentText.trim()} onClick={() => void submitLineComment(true)}>
-                    Save draft
-                  </button>
-                  <button type="button" className="btn btn-sm btn-primary" disabled={busy || !commentText.trim()} onClick={() => void submitLineComment(false)}>
-                    Comment
-                  </button>
+                  <div className="row" style={{ gap: 6 }}>
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      onClick={() => {
+                        setComposer(null)
+                        setCommentText('')
+                      }}
+                    >
+                      Cancel
+                    </button>
+                    <button type="button" className="btn btn-sm" disabled={busy || !commentText.trim()} onClick={() => void submitLineComment(true)}>
+                      Save draft
+                    </button>
+                    <button type="button" className="btn btn-sm btn-primary" disabled={busy || !commentText.trim()} onClick={() => void submitLineComment(false)}>
+                      Comment
+                    </button>
+                  </div>
                 </div>
               </div>
             ) : null}
@@ -386,11 +668,12 @@ export function CodeDiffTab({
     )
   }
 
-  const openLineComposer = (filePath: string, line: DiffLine) => {
+  const openLineComposer = (filePath: string, line: DiffLine, hunkLines: readonly DiffLine[], centerIdx: number) => {
     setCommentText('')
-    if (line.type === 'del') setComposer({ path: filePath, oldLine: line.oldNum ?? undefined })
-    else if (line.type === 'ctx') setComposer({ path: filePath, line: line.newNum ?? undefined, oldLine: line.oldNum ?? undefined })
-    else setComposer({ path: filePath, line: line.newNum ?? undefined })
+    const snippet = formatHunkSnippet(hunkLines, centerIdx)
+    if (line.type === 'del') setComposer({ path: filePath, oldLine: line.oldNum ?? undefined, snippet })
+    else if (line.type === 'ctx') setComposer({ path: filePath, line: line.newNum ?? undefined, oldLine: line.oldNum ?? undefined, snippet })
+    else setComposer({ path: filePath, line: line.newNum ?? undefined, snippet })
   }
 
   return (
@@ -614,8 +897,8 @@ export function CodeDiffTab({
                                         <button
                                           type="button"
                                           className="diff-add-btn"
-                                          title="Add line comment"
-                                          onClick={() => openLineComposer(file.newPath, line)}
+                                          title="Add line comment or send to chat"
+                                          onClick={() => openLineComposer(file.newPath, line, hunk.lines, li)}
                                         >
                                           +
                                         </button>
@@ -650,40 +933,40 @@ export function CodeDiffTab({
                               {buildSplitPairs(hunk.lines).map((pair, pi) => (
                                 <Fragment key={pi}>
                                   <tr>
-                                    <td className={`diff-num ${pair.left?.type === 'del' ? 'diff-del-num' : ''}`}>
-                                      {pair.left?.oldNum ? (
-                                        <button
-                                          type="button"
-                                          className="diff-num-btn"
-                                          title={`Comment on old line ${pair.left.oldNum}`}
-                                          onClick={() => openLineComposer(file.newPath, pair.left!)}
-                                        >
-                                          {pair.left.oldNum}
-                                        </button>
-                                      ) : (
-                                        ''
-                                      )}
-                                    </td>
-                                    <td
-                                      className={`diff-split-cell ${pair.left?.type === 'del' ? 'diff-del' : ''}`}
-                                      style={{ borderRight: '1px solid var(--bd-primary)' }}
-                                    >
-                                      {pair.left ? <HighlightedCode text={pair.left.text} /> : ''}
-                                    </td>
-                                    <td className={`diff-num ${pair.right?.type === 'add' ? 'diff-add-num' : ''}`}>
-                                      {pair.right?.newNum ? (
-                                        <button
-                                          type="button"
-                                          className="diff-num-btn"
-                                          title={`Comment on line ${pair.right.newNum}`}
-                                          onClick={() => openLineComposer(file.newPath, pair.right!)}
-                                        >
-                                          {pair.right.newNum}
-                                        </button>
-                                      ) : (
-                                        ''
-                                      )}
-                                    </td>
+                                      <td className={`diff-num ${pair.left?.type === 'del' ? 'diff-del-num' : ''}`}>
+                                        {pair.left?.oldNum ? (
+                                          <button
+                                            type="button"
+                                            className="diff-num-btn"
+                                            title={`Comment or add old line ${pair.left.oldNum} to chat`}
+                                            onClick={() => openLineComposer(file.newPath, pair.left!, hunk.lines, Math.max(0, hunk.lines.indexOf(pair.left!)))}
+                                          >
+                                            {pair.left.oldNum}
+                                          </button>
+                                        ) : (
+                                          ''
+                                        )}
+                                      </td>
+                                      <td
+                                        className={`diff-split-cell ${pair.left?.type === 'del' ? 'diff-del' : ''}`}
+                                        style={{ borderRight: '1px solid var(--bd-primary)' }}
+                                      >
+                                        {pair.left ? <HighlightedCode text={pair.left.text} /> : ''}
+                                      </td>
+                                      <td className={`diff-num ${pair.right?.type === 'add' ? 'diff-add-num' : ''}`}>
+                                        {pair.right?.newNum ? (
+                                          <button
+                                            type="button"
+                                            className="diff-num-btn"
+                                            title={`Comment or add line ${pair.right.newNum} to chat`}
+                                            onClick={() => openLineComposer(file.newPath, pair.right!, hunk.lines, Math.max(0, hunk.lines.indexOf(pair.right!)))}
+                                          >
+                                            {pair.right.newNum}
+                                          </button>
+                                        ) : (
+                                          ''
+                                        )}
+                                      </td>
                                     <td className={`diff-split-cell ${pair.right?.type === 'add' ? 'diff-add' : ''}`}>
                                       {pair.right ? <HighlightedCode text={pair.right.text} /> : ''}
                                     </td>

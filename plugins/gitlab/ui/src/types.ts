@@ -131,6 +131,7 @@ export type DownstreamPipeline = {
 export type DiscussionNote = {
   id: number
   author: string
+  authorBot?: boolean
   createdAt: string
   body: string
 }
