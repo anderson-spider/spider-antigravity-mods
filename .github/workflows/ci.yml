@@ -21,11 +21,29 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm check
+      - name: Verify ios-device-hub UI bundle is up to date
+        run: |
+          pnpm --filter ios-device-hub build:ui
+          git diff --exit-code -- plugins/ios-device-hub/ui/dist/app.html
       - name: Package plugins (smoke check)
         run: |
           mkdir -p /tmp/ci-packages
-          for plugin in batch-tools claude-agent gitlab usage-monitor; do
+          for dir in plugins/*/; do
+            plugin=$(basename "$dir")
             node scripts/package-plugin.mjs "$plugin" --out-dir /tmp/ci-packages --json
           done
           (cd /tmp/ci-packages && sha256sum -c *.sha256)
           rm -rf /tmp/ci-packages
+
+  macos-e2e:
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter ios-device-hub test:e2e
