@@ -12,6 +12,7 @@
     "test:scripts": "node --test 'scripts/tests/*.test.mjs'",
     "typecheck": "pnpm -r typecheck",
     "check:versions": "node scripts/check-versions.mjs",
+    "build:site": "node scripts/build-site.mjs --local --out-dir _site",
     "validate": "pnpm -r --if-present validate",
     "check": "pnpm test && pnpm typecheck && pnpm check:versions"
   },
