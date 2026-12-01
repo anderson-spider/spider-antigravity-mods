@@ -6,5 +6,3 @@ node_modules/
 !plugins/gitlab/ui/dist/app.html
 !plugins/usage-monitor/mcp/dist/
 !plugins/usage-monitor/mcp/dist/dashboard.html
-!plugins/ios-device-hub/ui/dist/
-!plugins/ios-device-hub/ui/dist/app.html
