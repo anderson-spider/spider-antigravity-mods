@@ -871,11 +871,10 @@
   .overview-modules-host:not(.is-preview) {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    align-items: start;
+    align-content: start;
+    align-items: stretch;
     gap: var(--space-4);
-    max-inline-size: 1320px;
     width: 100%;
-    margin-inline: auto;
   }
 
   .overview-modules-host:not(.is-preview) > * {
@@ -1200,7 +1199,13 @@
   .health-panel .health-body {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: var(--space-4);
+    column-gap: 20px;
+    row-gap: var(--space-3);
+  }
+
+  .health-panel .health-timing-section {
+    padding-inline-start: 20px;
+    border-inline-start: 1px solid var(--border-subtle);
   }
 
   .health-panel .health-collapse-banner,

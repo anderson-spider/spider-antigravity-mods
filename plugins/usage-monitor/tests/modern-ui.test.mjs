@@ -1564,31 +1564,39 @@ test('suite visual alignment: color-scheme meta, container-query 2-col grids, un
   // 2. Suite dashboard CSS layout & accessibility invariants
   const builtStyles = readAllDashboardCss();
   assert.match(builtStyles, /container-name:\s*stage;/);
+  assert.match(builtStyles, /container-name:\s*deck;/);
+  assert.match(builtStyles, /@container deck \(min-width:\s*680px\)\s*\{[\s\S]*?\.pill-glider\s*\{\s*width:\s*148px;/);
   assert.match(
     builtStyles,
-    /@container stage \(min-width:\s*740px\)\s*\{[\s\S]*?\.overview-modules-host:not\(\.is-preview\)[\s\S]*?\.context-window-panel[\s\S]*?\.quota-pools-panel/
+    /@container stage \(min-width:\s*740px\)\s*\{[\s\S]*?\.overview-modules-host:not\(\.is-preview\)[^}]*align-content:\s*start;[^}]*align-items:\s*stretch;/
   );
   assert.match(
     builtStyles,
-    /@container stage \(min-width:\s*760px\)\s*\{[\s\S]*?\.cons-panels-layout[\s\S]*?\.cons-models-panel[\s\S]*?\.cons-sources-panel/
+    /\.cons-panels-layout\s*\{[^}]*align-content:\s*start;/
+  );
+  assert.match(
+    builtStyles,
+    /@container stage \(min-width:\s*760px\)\s*\{[\s\S]*?\.cons-panels-layout[^}]*align-content:\s*start;[^}]*align-items:\s*stretch;/
   );
   assert.match(builtStyles, /\.pill-glider\s*\{[^}]*border-block-end:\s*2px solid var\(--accent-primary\);/);
   assert.match(builtStyles, /\.panel\s*>\s*\.panel-header:first-child\s*\{[^}]*var\(--surface-header-band\)/);
   assert.match(builtStyles, /@media \(prefers-reduced-motion: no-preference\)/);
 
-  // 3. TopLongPillNav Home/End keyboard navigation alongside ArrowLeft/ArrowRight
+  // 3. TopLongPillNav Home/End keyboard navigation alongside ArrowLeft/ArrowRight, and crisp numeric badge without parens
   const changes = [];
   nav = TopLongPillNav({
     modelValue: 'overview',
     items: [
       { value: 'overview', label: 'Overview' },
       { value: 'consumption', label: 'Usage' },
-      { value: 'steps', label: 'Steps' },
+      { value: 'steps', label: 'Steps', badge: 169 },
       { value: 'settings', label: 'Settings' },
     ],
     onUpdateModelValue: (v) => changes.push(v),
   });
   document.body.appendChild(nav.el);
+  const stepsBadgeEl = nav.refs.tabButtons.get('steps').badgeEl;
+  assert.equal(stepsBadgeEl.textContent, '169');
   const firstTab = nav.refs.tabButtons.get('overview').btn;
   const lastTab = nav.refs.tabButtons.get('settings').btn;
   firstTab.dispatchEvent({ type: 'keydown', key: 'End', preventDefault() {} });
