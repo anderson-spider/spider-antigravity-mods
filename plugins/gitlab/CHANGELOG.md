@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.0 - 2026-12-01
+
+- Expose explicit copy-to-clipboard Agent Handoff buttons (`Copy review`, `Copy fix CI`, `Copy N threads`) in the `global` sidebar (and any host without `ui/message` or `updateModelContext`), complete with copy icons, transient check confirmation on the clicked button, and accurate clipboard failure messaging, while keeping `Attach` scoped to conversation panes.
+- Extract pure Agent Handoff helpers into `ui/src/lib/handoff.ts` with unit test coverage in `tests/ui-logic.test.ts`, and add an off-screen `document.execCommand('copy')` fallback in `copyText` when `navigator.clipboard.writeText` is blocked by sandbox permissions.
+
 ## 0.6.1 - 2026-11-30
 
 - Read `SERVER_VERSION` dynamically from `plugin.json` in `server/mcp.ts` and inject `__PLUGIN_VERSION__` from `plugin.json` via Vite into `ui/src/components/App.tsx` so `plugin.json` is the single source of truth across server and UI.

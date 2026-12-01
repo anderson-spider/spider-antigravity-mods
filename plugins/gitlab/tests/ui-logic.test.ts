@@ -2,6 +2,14 @@ import type { App } from '@modelcontextprotocol/ext-apps'
 import { ServerBridge } from '../ui/src/bridge.ts'
 import { buildSplitPairs, parseUnifiedDiff, tokenizeCode } from '../ui/src/lib/diff.ts'
 import { buildDiffFileTree, filterDiffFiles, splitFilePath } from '../ui/src/lib/fileTree.ts'
+import {
+  buildAttachContext,
+  buildHandoffPrompt,
+  buildHandoffRef,
+  getHandoffButtons,
+  resolveHandoffMode,
+  resolveHandoffOutcomeToast,
+} from '../ui/src/lib/handoff.ts'
 import { parseMarkdown, toggleMarkdownCheckbox } from '../ui/src/lib/markdown.ts'
 import { filterAndSortMrs, formatRelativeTime, groupMrs, parseSearchQuery, readinessScore } from '../ui/src/lib/query.ts'
 import type { DiffFile, MrListItem } from '../ui/src/types.ts'
@@ -353,4 +361,131 @@ test('buildDiffFileTree groups duplicate filenames under path-compressed folders
     '.claude/skills/check-ci/SKILL.md',
   ])
   expect(filterDiffFiles(files, '   ')).toHaveLength(6)
+})
+
+test('resolveHandoffMode maps all host capability combinations', () => {
+  expect(resolveHandoffMode({ canMessage: true, canUpdateContext: true })).toBe('direct')
+  expect(resolveHandoffMode({ canMessage: true, canUpdateContext: false })).toBe('direct')
+  expect(resolveHandoffMode({ canMessage: false, canUpdateContext: true })).toBe('hybrid')
+  expect(resolveHandoffMode({ canMessage: false, canUpdateContext: false })).toBe('copy')
+})
+
+test('getHandoffButtons exposes explicit copy buttons in copy mode and preserves aux_pane labels', () => {
+  const copyButtons = getHandoffButtons('copy', { pipelineStatus: 'FAILED', unresolvedCount: 3 })
+  expect(copyButtons.map((b) => ({ kind: b.kind, label: b.label, variant: b.variant, icon: b.icon }))).toEqual([
+    { kind: 'review', label: 'Copy review', variant: 'default', icon: 'copy' },
+    { kind: 'fix-ci', label: 'Copy fix CI', variant: 'danger', icon: 'copy' },
+    { kind: 'threads', label: 'Copy 3 threads', variant: 'default', icon: 'copy' },
+  ])
+  expect(copyButtons[0]?.ariaLabel).toBe('Copy review prompt')
+  expect(copyButtons[0]?.title.includes('paste into an agent conversation')).toBe(true)
+
+  const singleThread = getHandoffButtons('copy', { pipelineStatus: 'success', unresolvedCount: 1 })
+  expect(singleThread.map((b) => ({ kind: b.kind, label: b.label }))).toEqual([
+    { kind: 'review', label: 'Copy review' },
+    { kind: 'threads', label: 'Copy 1 thread' },
+  ])
+
+  const noExtras = getHandoffButtons('copy', { pipelineStatus: undefined, unresolvedCount: 0 })
+  expect(noExtras.map((b) => b.kind)).toEqual(['review'])
+
+  const directButtons = getHandoffButtons('direct', { pipelineStatus: 'failed', unresolvedCount: 2 })
+  expect(directButtons.map((b) => ({ kind: b.kind, label: b.label, variant: b.variant, icon: b.icon }))).toEqual([
+    { kind: 'review', label: 'Review MR', variant: 'default', icon: 'sparkle' },
+    { kind: 'fix-ci', label: 'Fix pipeline', variant: 'danger', icon: 'none' },
+    { kind: 'threads', label: 'Address 2', variant: 'default', icon: 'none' },
+  ])
+  expect(directButtons[0]?.title).toBe('Start a new agent conversation to review this MR and save findings as draft notes')
+
+  const hybridButtons = getHandoffButtons('hybrid', { pipelineStatus: 'failed', unresolvedCount: 2 })
+  expect(hybridButtons[0]?.title).toBe(
+    'Start a new agent conversation to review this MR if supported, or attach the prompt to chat context and copy it',
+  )
+  expect(hybridButtons[1]?.title).toBe(
+    'Start a new agent conversation to inspect failing CI jobs if supported, or attach the prompt to chat context and copy it',
+  )
+})
+
+test('buildHandoffRef, buildHandoffPrompt, and buildAttachContext format prompts with and without activeWorktree', () => {
+  const baseDetail = {
+    host: 'gitlab.example.com',
+    project: 'group/app',
+    iid: 42,
+    title: 'Fix login redirect',
+    source: 'fix/login',
+    target: 'main',
+    url: 'https://gitlab.example.com/group/app/-/merge_requests/42',
+    blockers: ['CI must pass'],
+    pipeline: { id: 9001, status: 'failed', jobs: [], downstream: [] },
+    activeWorktree: null,
+  }
+
+  expect(buildHandoffRef(baseDetail)).toBe('group/app!42 (gitlab.example.com)')
+  expect(buildHandoffPrompt('review', baseDetail)).toBe(
+    'Review GitLab MR !42 in group/app on gitlab.example.com (fix/login -> main, https://gitlab.example.com/group/app/-/merge_requests/42) and save any findings as draft notes.',
+  )
+  expect(buildHandoffPrompt('fix-ci', baseDetail)).toBe(
+    'Inspect the failing pipeline #9001 jobs and logs for GitLab MR !42 in group/app on gitlab.example.com (fix/login -> main, https://gitlab.example.com/group/app/-/merge_requests/42) and help fix the failure.',
+  )
+  expect(buildHandoffPrompt('threads', baseDetail)).toBe(
+    'Inspect all unresolved discussions on GitLab MR !42 in group/app on gitlab.example.com (fix/login -> main, https://gitlab.example.com/group/app/-/merge_requests/42) and help address them.',
+  )
+  expect(buildAttachContext(baseDetail)).toBe(
+    'GitLab MR group/app!42 (gitlab.example.com)\nTitle: Fix login redirect\nBranches: fix/login -> main\nURL: https://gitlab.example.com/group/app/-/merge_requests/42\nBlockers: CI must pass',
+  )
+
+  const withWorktree = {
+    ...baseDetail,
+    blockers: [],
+    pipeline: null,
+    activeWorktree: { path: '/tmp/wt/app', branch: 'fix/login' },
+  }
+  expect(buildHandoffPrompt('review', withWorktree)).toBe(
+    'Review GitLab MR !42 in group/app on gitlab.example.com (fix/login -> main, https://gitlab.example.com/group/app/-/merge_requests/42)\nLocal worktree: /tmp/wt/app (branch fix/login) and save any findings as draft notes.',
+  )
+  expect(buildHandoffPrompt('fix-ci', withWorktree)).toBe(
+    'Inspect the failing pipeline # jobs and logs for GitLab MR !42 in group/app on gitlab.example.com (fix/login -> main, https://gitlab.example.com/group/app/-/merge_requests/42)\nLocal worktree: /tmp/wt/app (branch fix/login) and help fix the failure.',
+  )
+  expect(buildAttachContext(withWorktree)).toBe(
+    'GitLab MR group/app!42 (gitlab.example.com)\nTitle: Fix login redirect\nBranches: fix/login -> main\nLocal worktree: /tmp/wt/app (branch fix/login)\nURL: https://gitlab.example.com/group/app/-/merge_requests/42\nBlockers: none',
+  )
+})
+
+test('resolveHandoffOutcomeToast covers copy, direct, and hybrid outcomes', () => {
+  const ref = 'group/app!42 (gitlab.example.com)'
+  expect(resolveHandoffOutcomeToast({ mode: 'direct', sent: true, attached: false, copied: false, ref })).toEqual({
+    title: 'Started new agent conversation',
+    detail: ref,
+    tone: 'success',
+  })
+  expect(resolveHandoffOutcomeToast({ mode: 'copy', sent: false, attached: false, copied: true, ref })).toEqual({
+    title: 'Copied agent prompt',
+    detail: 'Paste into an agent conversation to run.',
+    tone: 'success',
+  })
+  expect(resolveHandoffOutcomeToast({ mode: 'copy', sent: false, attached: false, copied: false, ref })).toEqual({
+    title: 'Could not copy agent prompt',
+    detail: ref,
+    tone: 'error',
+  })
+  expect(resolveHandoffOutcomeToast({ mode: 'hybrid', sent: false, attached: true, copied: true, ref })).toEqual({
+    title: 'Attached prompt to chat & copied',
+    detail: 'Send in this chat or paste into a new conversation.',
+    tone: 'success',
+  })
+  expect(resolveHandoffOutcomeToast({ mode: 'hybrid', sent: false, attached: true, copied: false, ref })).toEqual({
+    title: 'Attached prompt to next message',
+    detail: 'Send your next chat message to run it.',
+    tone: 'success',
+  })
+  expect(resolveHandoffOutcomeToast({ mode: 'hybrid', sent: false, attached: false, copied: true, ref })).toEqual({
+    title: 'Copied agent prompt',
+    detail: 'Paste into an agent conversation to run.',
+    tone: 'default',
+  })
+  expect(resolveHandoffOutcomeToast({ mode: 'hybrid', sent: false, attached: false, copied: false, ref })).toEqual({
+    title: 'Could not start conversation',
+    detail: ref,
+    tone: 'error',
+  })
 })
