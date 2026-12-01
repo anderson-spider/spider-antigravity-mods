@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.1.1 - 2026-12-01
+
+### Fixed
+
+- **Ignore 0-Byte `.db-wal` Timestamps (`backend/sqlite-client.mjs`, `backend/local-scanner.mjs`):** Opening idle WAL-mode SQLite conversation databases in read-only mode can create an empty `0`-byte `.db-wal` file with a fresh `mtime`; ignoring empty `.db-wal` timestamps prevents dormant conversations with no steps from jumping to the top of the recents list and hijacking `activeConversation`.
+- **Auto-Follow Activity Guard (`backend/local-scanner.mjs`, `backend/telemetry-builder.mjs`):** When following the latest conversation automatically (such as in the `aux_pane` side pane), skip idle `0`-step stubs whenever a populated or running conversation exists, while still honoring explicit `conversationId` selections.
+- **Malformed Payload Guard (`ui/dashboard/store/telemetryStore.js`):** Reject empty or malformed `/api/telemetry` payloads before updating store state so transient transport glitches cannot blank out active dashboard telemetry.
+
 ## 2.1.0 - 2026-12-01
 
 ### Changed
