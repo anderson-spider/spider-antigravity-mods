@@ -76,7 +76,8 @@ function resolveProductDataRoots() {
  * 避免落入插件源码目录而在自更新时丢失缓存与设置。
  *
  * The order is deliberate: keep `USAGE_MONITOR_PLUGIN_DATA` (`${PLUGIN_DATA}`) after the
- * `sidecar_data` candidates and the `antigravityRoot` check. Two processes share `DATA_DIR`:
+ * `sidecar_data` candidates and the `antigravity` / `antigravity-cli` root checks. Two processes
+ * share `DATA_DIR`:
  * - the MCP server (`mcp/main.mjs`), started from `mcp_config.json`, receives `${PLUGIN_DATA}`;
  * - the CLI `statusLine` (`cli/statusline.mjs`), started by `agy` from `statusLine.command` in the
  *   CLI `settings.json`, never receives it.
@@ -107,13 +108,13 @@ function resolveDefaultDataDir() {
   if (existsSync(legacyDataDir)) return legacyDataDir;
   if (existsSync(cliPanelDataDir)) return cliPanelDataDir;
   if (existsSync(antigravityRoot)) return panelDataDir;
+  if (existsSync(cliRoot)) return cliPanelDataDir;
   if (
     process.env.USAGE_MONITOR_PLUGIN_DATA &&
     !process.env.USAGE_MONITOR_PLUGIN_DATA.includes('${')
   ) {
     return process.env.USAGE_MONITOR_PLUGIN_DATA;
   }
-  if (existsSync(cliRoot)) return cliPanelDataDir;
   return join(HERE, '.data');
 }
 

@@ -12,7 +12,7 @@ Reusable controls built on `../../core/component.js` and `../../core/domPatch.js
 - custom scrollbar
 - context and token segment bars
 
-Controls report value changes through `emit('update:modelValue', value)`. `defineComponent` routes that to the `onUpdateModelValue` and `onChange` props. None of these controls reads or writes stores, and none accesses the network or storage.
+Controls report value changes through `emit('update:modelValue', value)`. `defineComponent` routes that to the `onUpdateModelValue` and `onChange` props. None of these controls subscribes to or writes stores, and none accesses the network or storage. `CustomSelect`, `ContextSegmentMeter` and `CustomDateTimePicker` read the current locale through `t()` or `isPortugueseLocale()` from `../../i18n/index.js`.
 
 ## Interface
 

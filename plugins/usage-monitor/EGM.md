@@ -10,13 +10,13 @@ Google Antigravity plugin that monitors token usage, generation speed (`tok/s`),
 
 The plugin is a modified adaptation of `yuhuan-dev/antigravity-usage-monitor` and is licensed `GPL-3.0-only` (see `LICENSE`), unlike the rest of the repository.
 
-- `plugin.json` is the Antigravity plugin manifest: `name: "usage-monitor"`, `displayName: "Usage & Speed Monitor"`, `version`, `license: "GPL-3.0"`, `logo`, and `suggestedPrompts`. Its `version` is read in three places:
+- `plugin.json` is the Antigravity plugin manifest: `name: "usage-monitor"`, `displayName: "Usage & Speed Monitor"`, `version`, `license: "GPL-3.0-only"`, `logo`, and `suggestedPrompts`. Its `version` is read in three places:
   - at runtime by `mcp/server.mjs`, for the MCP `serverInfo.version`;
   - by the backend, through `backend/config.mjs:PLUGIN_MANIFEST_FILE`, for the cloud status card;
   - at build time by `mcp/build-mcp-app.mjs`, for `__PLUGIN_VERSION__`.
 
   Any shipped change raises the version and adds a `CHANGELOG.md` entry. `scripts/check-versions.mjs` checks it against the root `README.md` table.
-- `mcp_config.json` declares one stdio MCP server, `usage-monitor`, launched as `node ${PLUGIN_ROOT}/mcp/main.mjs` with `USAGE_MONITOR_PLUGIN_DATA=${PLUGIN_DATA}`. `backend/config.mjs` uses that variable as a `DATA_DIR` candidate only when its value has no unexpanded `${`. It also checks it late, after `USAGE_MONITOR_DATA_DIR`, `ANTIGRAVITY_EXECUTABLE_DATA_DIR` and the Antigravity `sidecar_data/usage-monitor/` folders. Whenever the Antigravity root folder exists, `DATA_DIR` resolves to `sidecar_data/usage-monitor/panel/data`, not to `${PLUGIN_DATA}`. This is deliberate: the CLI `statusLine` never receives `${PLUGIN_DATA}` and must find the same `settings.json` and snapshot the MCP server writes.
+- `mcp_config.json` declares one stdio MCP server, `usage-monitor`, launched as `node ${PLUGIN_ROOT}/mcp/main.mjs` with `USAGE_MONITOR_PLUGIN_DATA=${PLUGIN_DATA}`. `backend/config.mjs` uses that variable as a `DATA_DIR` candidate only when its value has no unexpanded `${`. It also checks it late, after `USAGE_MONITOR_DATA_DIR`, `ANTIGRAVITY_EXECUTABLE_DATA_DIR`, the existing `sidecar_data/usage-monitor/` folders, and the `antigravity` / `antigravity-cli` root folders. Whenever either root folder exists, `DATA_DIR` resolves to a `sidecar_data/usage-monitor/` folder (an existing `antigravity` panel, legacy `data`, or CLI panel folder; otherwise the `antigravity` panel folder, or the CLI panel folder on CLI-only hosts), never to `${PLUGIN_DATA}`. This is deliberate: the CLI `statusLine` never receives `${PLUGIN_DATA}` and must find the same `settings.json` and snapshot the MCP server writes.
 - `pricing-catalog.json` is the offline price catalog, sanitized and loaded at import time by `backend/pricing-catalog.mjs`:
   - `schemaVersion` 1, `catalogVersion` and `updatedAt`;
   - a `pricing` map of model keys to `{input, cache, output, short, family, phases?}`, in USD per 1M tokens;
@@ -45,8 +45,8 @@ Verification: `pnpm --filter usage-monitor test`, `pnpm --filter usage-monitor t
   - Display tier thresholds and formatters.
 - backend: [./backend/EGM.md](./backend/EGM.md) - Offline telemetry engine.
   - Resolves `DATA_DIR` and discovers the local Language Server, then calls its RPCs.
-    - Discovered endpoints are loopback HTTPS.
-    - An `ANTIGRAVITY_LS_ADDRESS` override is not checked to be loopback, and any non-loopback or plain-http base URL goes through global `fetch`.
+    - Discovered endpoints are always `127.0.0.1:<port>`, over plain HTTP or HTTPS. The `GetUserStatus` handshake tries `http` first, except for a daemon file's `httpsPort`.
+    - An `ANTIGRAVITY_LS_ADDRESS` override is not checked to be loopback. Only `https:` loopback URLs go through `postLoopbackHttpsJson`; plain HTTP and non-loopback URLs go through global `fetch`.
   - Reads conversations from read-only `node:sqlite` databases, with RPC and transcript fallbacks.
   - Extracts per-step speed, TTFT, context and cost metrics, and aggregates consumption, quotas and Session Health.
   - Persists `trajectory_usage_cache.json`, `settings.json` and `cli-status-snapshot.json` atomically (temp file, then rename) under `DATA_DIR`.

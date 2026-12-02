@@ -33,7 +33,7 @@ and when the server starts.
 - `resolveCliLocalSessionMetrics({cliRoot, stdinData, nowMs})`: finds the current conversation `.db` and returns `{found, cascadeId, stepCount, runningRootCount, runningSubCount, tps, avgTps, ttft, stepCost, sessionCost, cacheHitPct, latestPromptTokens, sessionTokens, usedPct, cacheCollapseStreak}`. [statusline.mjs:resolveCliLocalSessionMetrics]
 - `buildMergedCliCapsuleContext({stdinData, localMetrics, snapshot, nowMs})`: merges the three sources into the `slotCtx` that `formatCliStatusLineCapsule` consumes. [statusline.mjs:buildMergedCliCapsuleContext]
 - `runCliStatusLineMain(argv)`: with `--install` or `--uninstall`, prints the JSON result of `ensureCliStatusLineConfigured`. Otherwise it reads stdin and prints one status line. [statusline.mjs:runCliStatusLineMain]
-- CLI entry: `node cli/statusline.mjs [--install|--uninstall]`, or an `import('<file-url>#autorun')` command. It reads stdin fields `agent_state`, `subagents`, `context_window.*`, `cost.total_usd`, `quota`, `model.*`, `cwd`, `conversation_id`/`session_id`, `transcript_path`, `terminal_width`, `cycle_mode`, and `vim.mode`. [statusline.mjs:isDirectEntry] [statusline.mjs:runCliStatusLineMain]
+- CLI entry: `node cli/statusline.mjs [--install|--uninstall]`, or an `import('<file-url>#autorun')` command. It reads stdin fields `agent_state`, `subagents`, `context_window.*`, `cost.total_usd`, `quota`, `model.*`, `cwd`, `conversation_id`/`conversationId`/`session_id`/`sessionId`, `transcript_path`/`transcriptPath`, `terminal_width`, `cycle_mode`, and `vim.mode`. [statusline.mjs:isDirectEntry] [statusline.mjs:runCliStatusLineMain]
 
 ## Invariants
 - User-owned configuration is never overwritten or removed:
@@ -59,9 +59,9 @@ and when the server starts.
 
   [statusline.mjs:SNAPSHOT_LIVE_RUNNING_TTL_MS] [statusline.mjs:SNAPSHOT_QUOTA_TTL_MS] [statusline.mjs:CLI_RUNNING_STALE_MS]
 - When `USAGE_MONITOR_DATA_DIR` is set, only `CLI_STATUS_SNAPSHOT_FILE` is read. Otherwise the freshest `updatedAtMs` wins among that file and the `antigravity` and `antigravity-cli` sidecar panel copies. [statusline.mjs:loadFreshestCliStatusSnapshot] [../backend/config.mjs:CLI_STATUS_SNAPSHOT_FILE]
-- Stdin is skipped when it is a TTY. Otherwise it is read for at most 220 ms, and only a JSON object is accepted. [statusline.mjs:readStdinJsonWithTimeout]
+- Stdin is skipped when it is a TTY. Otherwise it is read for at most 220 ms, and only a non-null JSON object or array is accepted. [statusline.mjs:readStdinJsonWithTimeout]
 - The conversation ID is resolved in this order:
-  1. A UUID from stdin `conversation_id`/`session_id`, or from `ANTIGRAVITY_CONVERSATION_ID`. The environment variable is read only when stdin parsed to a JSON object.
+  1. A UUID from stdin `conversation_id`/`conversationId`/`session_id`/`sessionId` or, when none of those is set, from `ANTIGRAVITY_CONVERSATION_ID`. The environment variable is read only when stdin parsed to a JSON object.
   2. A UUID path segment in `transcript_path`.
   3. A `conversations_fts` workspace match on `cwd`, tried only when steps 1 and 2 found nothing.
   4. The newest non-subagent `.db` in `<cliRoot>/conversations`, or the newest `.db` when every file belongs to a subagent.

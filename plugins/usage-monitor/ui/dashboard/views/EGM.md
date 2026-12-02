@@ -17,10 +17,12 @@ The four top-level panes that `../App.js` switches between: Overview, Consumptio
     - `monthlySeries` (12 months)
     - the top-level `modelBreakdown`
 - `[StepsDetailView.js:StepsDetailView]` `defineComponent` that takes no props. It wraps `StepTableWidget`, `createSessionLineChart`, `createModelFitChart` and the model cards.
+  - Refs: `{ stepsTableEl, stepsTheadRow, stepsTbody, turnTipEl, anomalyTipEl, anomalyFilterBarEl, modelsAnomalyStripEl, modelsListEl, inlineScopeSelect, stepsModelSelect, subTabSwitch, lineModelSelect, lineMetricSwitch, fitModelSelect, fitMetricSwitch, stepsScroll, modelsScroll, refreshStepTableViewport }`. `../App.js` calls `refreshStepTableViewport`, `stepsScroll` and `modelsScroll`.
   - Sub-tabs: `steps`, `models`.
   - Line metrics (`[StepsDetailView.js:getLineMetricSwitchOptions]`): `totalTokens`, `context`, `tps`, `ttft`, `cost`.
   - Fit metrics (`[StepsDetailView.js:getFitMetricSwitchOptions]`): `tps`, `ttft`, `cache`, `cost`.
 - `[SettingsView.js:SettingsView]` `defineComponent`. Its sub-tabs (`[SettingsView.js:getSettingsSubTabOptions]`) are `general`, `structure` and `other`. It mounts the child tabs and the Structure tab's `thirdNavBar`. `[SettingsView.js:SHOW_ACCOUNT_TAB]` is exported as `false`.
+  - Refs: `{ subNavSwitch, generalTab, structureTab, accountTab, otherTab, viewScrollbar }` (`accountTab` is always `null`), plus the aliases `multiSessionToggle` and `topbarSlotsList` from the Structure tab and `stepModelSelect` and `orchestratorIdSelect` from the Other tab. `../App.js` uses `viewScrollbar`.
 - settings: [./settings/EGM.md](./settings/EGM.md). General, Structure and Other tabs, which save settings via `saveSettingsPatch`.
 
 ## Invariants
