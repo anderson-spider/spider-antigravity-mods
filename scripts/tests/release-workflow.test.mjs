@@ -254,4 +254,30 @@ describe('release-workflow.mjs', () => {
     assert.equal(bad.status, 1);
     assert.match(bad.stderr, /does not match plugins\/alpha\/plugin\.json version/);
   });
+
+  it('rejects unknown commands, unknown or misplaced options, and missing values from the CLI', () => {
+    const root = makeRepo();
+    const env = { ...process.env, EVENT_NAME: 'workflow_dispatch', INPUT_PLUGIN: 'alpha', GITHUB_OUTPUT: '' };
+    const run = (...args) => spawnSync(process.execPath, [SCRIPT, ...args], { encoding: 'utf8', env });
+
+    const cases = [
+      [['resolve-target', '--root', root, '--bogus', '1'], /Unknown option --bogus for resolve-target/],
+      [['resolve-target', `--root=${root}`, '--bogus=1'], /Unknown option --bogus for resolve-target/],
+      [['release-notes', '--root', root, '--meta', 'x.json'], /Unknown option --meta for release-notes/],
+      [['package-outputs', '--hash-dir', 'x'], /Unknown option --hash-dir for package-outputs/],
+      [['publish', '--root', root], /Unknown command "publish"/],
+      [['resolve-target', 'extra'], /Unknown argument: extra/],
+      [['collect-releases', '--out'], /Missing value for --out/],
+      [['package-outputs', '--root', root], /Missing required option --meta/],
+    ];
+    for (const [args, expected] of cases) {
+      const result = run(...args);
+      assert.equal(result.status, 1, `${args.join(' ')}: ${result.stdout}`);
+      assert.match(result.stderr, expected, args.join(' '));
+    }
+
+    const ok = run('resolve-target', `--root=${root}`);
+    assert.equal(ok.status, 0, ok.stderr);
+    assert.equal(ok.stdout, 'plugin=alpha\nversion=1.2.3\ntag=alpha-v1.2.3\nhas_build_ui=true\n');
+  });
 });

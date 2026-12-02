@@ -24,7 +24,7 @@ Source of the GitLab MR Dashboard, a React 19 MCP App that runs inside Google An
 - `__PLUGIN_VERSION__` is declared as an ambient global string. Its value is injected at build time by `../vite.config.ts` [env.d.ts:__PLUGIN_VERSION__].
 - Subdirectories:
   - [components](./components/EGM.md): the root `App` and the view components. `App` is the only caller of the MCP tools `gitlab_mr_dashboard`, `gitlab_ui_list`, `gitlab_ui_detail`, `gitlab_ui_diff`, `gitlab_ui_job_log`, `gitlab_ui_state`, and `gitlab_ui_action`.
-  - [lib](./lib/EGM.md): pure helpers for sync planning, query filtering, markdown, discussions, agent handoff, diff parsing, and the file tree.
+  - [lib](./lib/EGM.md): pure helpers for sync planning, query filtering, markdown, discussions, agent handoff, diff parsing, the file tree, and write actions (the `RunAction` type and `submitDraft`, which clears a composer draft only after a successful write).
 
 ## Invariants
 

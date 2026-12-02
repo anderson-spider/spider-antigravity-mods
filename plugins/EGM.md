@@ -14,7 +14,7 @@ Release tags named `<name>-v<X.Y.Z>` package one plugin through `scripts/package
 - the `tests`, `node_modules`, `.git` and `.data` folders, at any depth;
 - every `package.json`, `tsconfig.json`, `.DS_Store` and `EGM.md`, and every `*.test.*` and `*.tsbuildinfo` file;
 - `assets/screenshots/`;
-- for `claude-agent` and `gitlab`, the React UI sources: `ui/src/`, `ui/app.html`, `ui/tsconfig.json` and `ui/vite.config.ts`;
+- for `claude-agent`, `gitlab`, and any plugin with `ui/vite.config.ts`, the React UI sources: `ui/src/`, `ui/app.html`, `ui/tsconfig.json` and `ui/vite.config.ts`;
 - for `usage-monitor`, the whole `ui/` tree, `scripts/check-syntax.mjs`, and the build inputs `mcp/build-mcp-app.mjs`, `mcp/dashboard-entry.mjs`, `mcp/health-card-entry.mjs` and `mcp/ui-bridge-entry.mjs`.
 
 The `EGM.md` contracts are for the repository only and are not shipped.
