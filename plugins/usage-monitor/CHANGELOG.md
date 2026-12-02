@@ -1,5 +1,16 @@
 # Changelog
 
+## 2.2.6 - 2026-12-02
+
+### Fixed
+
+- **Shared Data Directory on CLI-only Hosts (`backend/config.mjs`):** On a fresh host with `~/.gemini/antigravity-cli` but no `~/.gemini/antigravity`, the MCP server resolved `DATA_DIR` to `${PLUGIN_DATA}` while the CLI `statusLine`, which never receives `${PLUGIN_DATA}`, resolved it to `antigravity-cli/sidecar_data/usage-monitor/panel/data`. The statusLine then never saw the settings or status snapshot the MCP server wrote. The `antigravity-cli` root now takes precedence over `${PLUGIN_DATA}`, so both processes share the CLI panel folder; `${PLUGIN_DATA}` is used only when neither Antigravity root exists.
+- **License Identifier (`plugin.json`):** The manifest declared the deprecated SPDX identifier `GPL-3.0`; it now declares `GPL-3.0-only`, matching `LICENSE`, the README, the Settings "About" text, and the catalog site.
+
+### Removed
+
+- **Unused Trajectory Store Members (`backend/trajectory-store.mjs`):** Dropped `dispose`, `cacheFilePath`, and `cacheState`, which only the removed remote endpoint registry used, and the stale "local and remote endpoints" file comment. Stores are still registered so a process exit flushes pending cache saves.
+
 ## 2.2.5 - 2026-12-02
 
 ### Fixed

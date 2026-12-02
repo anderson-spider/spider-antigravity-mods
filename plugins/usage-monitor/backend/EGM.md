@@ -6,7 +6,8 @@ The offline telemetry engine behind the usage-monitor MCP App and CLI status
 line. It does the following:
 
 - Resolves the host's Antigravity data directories.
-- Finds the local Language Server (LS) and calls its JSON RPCs over loopback.
+- Finds the local Language Server (LS) and calls its JSON RPCs (loopback when discovered; an
+  `ANTIGRAVITY_LS_ADDRESS` override is not checked).
 - Reads conversation data from local SQLite databases, brain transcripts, and
   deep-stats caches, with LS RPC as a fallback.
 - Turns raw trajectory steps into per-step model, token, speed, TTFT, context,
@@ -96,7 +97,7 @@ files.
 - Other exports: `parseIsoMs`, `extractContextBreakdown`, `classifyStepAnomalyError`, `inferCompactionStepModels`, `normalizeCachedStep`, `speedMetric`, `createSpeedAccumulator` / `accumulateSpeed` / `finishSpeed`, `summarizeSpeed`, `summarizeTtft`, `summarizeToolCall`, `getMaxMeaningfulStepIndex`, `extractLiveActivity`, `parseSwarmWorkerRole`, `isParkedOnSwarmWait`, `extractSwarmMetaFromSteps`. [trajectory-metrics.mjs:summarizeSpeed] [trajectory-metrics.mjs:extractLiveActivity]
 
 ### `trajectory-store.mjs`, `trajectory-cache-file.mjs`
-- `createTrajectoryCacheStore({filePath, loadJson, saveJson, shouldSaveSync})` returns a store with `getCachedTrajectory`, `listCachedTrajectoryEntries`, `setCachedTrajectory`, `removeCachedTrajectory`, `hasPendingTrajectoryCacheSave`, `persistTrajectoryCacheIfNeeded({hasRunningSessions, allowThrottleInTest})`, `flushTrajectoryCacheNow`, `clearCache`, `cancelFlushTimer`, and `dispose`. [trajectory-store.mjs:createTrajectoryCacheStore]
+- `createTrajectoryCacheStore({filePath, loadJson, saveJson, shouldSaveSync})` returns a store with `getCachedTrajectory`, `listCachedTrajectoryEntries`, `setCachedTrajectory`, `removeCachedTrajectory`, `hasPendingTrajectoryCacheSave`, `persistTrajectoryCacheIfNeeded({hasRunningSessions, allowThrottleInTest})`, `flushTrajectoryCacheNow`, `clearCache`, and `cancelFlushTimer`. Every store is registered so a process `exit` flushes its pending save. [trajectory-store.mjs:createTrajectoryCacheStore]
 - `CACHE_RUNNING_SAVE_INTERVAL_MS` (30000), `createQuotaCache()`, `resetQuotaCache(cache)`. [trajectory-store.mjs:CACHE_RUNNING_SAVE_INTERVAL_MS] [trajectory-store.mjs:createQuotaCache]
 - `writeTrajectoryCacheFile(filePath, data)`: atomically writes an `id -> {..., steps}` cache object. [trajectory-cache-file.mjs:writeTrajectoryCacheFile]
 
@@ -133,11 +134,11 @@ files.
   3. `<PLUGIN_ROOT>/.data` in the test runtime
   4. the first existing of `<gemini>/antigravity/sidecar_data/usage-monitor/panel/data`, the legacy `.../usage-monitor/data`, or `<gemini>/antigravity-cli/sidecar_data/usage-monitor/panel/data`
   5. the antigravity panel directory, if `<gemini>/antigravity` exists
-  6. `USAGE_MONITOR_PLUGIN_DATA`, but only if it contains no unexpanded `${`
-  7. the CLI panel directory, if `<gemini>/antigravity-cli` exists
+  6. the CLI panel directory, if `<gemini>/antigravity-cli` exists
+  7. `USAGE_MONITOR_PLUGIN_DATA`, but only if it contains no unexpanded `${`
   8. `<PLUGIN_ROOT>/.data`
 
-  Steps 4 and 5 come before `USAGE_MONITOR_PLUGIN_DATA` on purpose. The CLI `statusLine` process is started by `agy` outside `mcp_config.json`, never receives `${PLUGIN_DATA}`, and reads the `settings.json` and `cli-status-snapshot.json` that the MCP server writes, so both processes must derive the same directory from paths alone. [config.mjs:resolveDefaultDataDir] [../cli/statusline.mjs:loadFreshestCliStatusSnapshot]
+  Steps 4 to 6 come before `USAGE_MONITOR_PLUGIN_DATA` on purpose. The CLI `statusLine` process is started by `agy` outside `mcp_config.json`, never receives `${PLUGIN_DATA}`, and reads the `settings.json` and `cli-status-snapshot.json` that the MCP server writes, so both processes must derive the same directory from paths alone. [config.mjs:resolveDefaultDataDir] [../cli/statusline.mjs:loadFreshestCliStatusSnapshot]
 - `PRODUCT_DATA_ROOTS` starts with an optional custom root from `USAGE_MONITOR_APP_DATA_DIR` or `ANTIGRAVITY_APP_DATA_DIR`, followed by `<gemini>/antigravity`, `antigravity-cli`, `antigravity-ide`, and `antigravity-idea`. Duplicates are removed (case-insensitively on win32). A custom value with no path separator and no drive prefix is joined under the Gemini base directory. [config.mjs:resolveProductDataRoots] [config.mjs:dedupeDirCandidates]
 - Bump `CACHE_SCHEMA_VERSION` when the cached trajectory shape changes. Every cache signature starts with it, so a bump forces a refetch. [config.mjs:CACHE_SCHEMA_VERSION] [local-scanner.mjs:enumerateAndSyncConversations]
 - Bump `MEASUREMENT_VERSION` when the timing or sample-filter algorithm changes. Bump `MODEL_IDENTITY_VERSION` when the model-attribution rules change. `normalizeCachedStep` resets derived speed fields (`speedReason: 'legacy_cache'`) and unverified model keys on a version mismatch. [trajectory-metrics.mjs:MEASUREMENT_VERSION] [trajectory-metrics.mjs:normalizeCachedStep]
@@ -225,7 +226,7 @@ files.
 - `config.mjs` reads these at module load: `ANTIGRAVITY_GEMINI_DIR`, `USAGE_MONITOR_DATA_DIR`, `ANTIGRAVITY_EXECUTABLE_DATA_DIR`, `USAGE_MONITOR_PLUGIN_DATA`, `USAGE_MONITOR_APP_DATA_DIR`, `ANTIGRAVITY_APP_DATA_DIR`, `ANTIGRAVITY_LS_ADDRESS`, `ANTIGRAVITY_CSRF_TOKEN`, `ANTIGRAVITY_SERVER_CSRF_TOKEN`. [config.mjs:resolveDefaultDataDir] [config.mjs:CSRF_TOKEN]
 - Other modules read `USAGE_MONITOR_RUNTIME_MODE` and `ANTIGRAVITY_LS_ADDRESS` (`runtime-env.mjs`), `USAGE_MONITOR_HOST_PPID` (discovery hint PIDs), and `ANTIGRAVITY_CONVERSATION_ID` (per request, when no `conversationId` is given). [runtime-env.mjs:detectInitialTestMode] [ls-discovery.mjs:ensureLsEndpointDiscovered] [api-actions.mjs:executeTelemetryAction]
 
-### Filesystem writes (all under `DATA_DIR`)
+### Filesystem writes (under `DATA_DIR`, except the Antigravity CLI `settings.json` below)
 - `trajectory_usage_cache.json`: atomic temp file plus rename, through `saveJson` and `writeTrajectoryCacheFile`. [config.mjs:saveJson] [trajectory-cache-file.mjs:writeTrajectoryCacheFile]
 - `settings.json`: written by the settings and reset actions, atomically through a `<file>.<uuid>.tmp` sibling and a rename. `saveJson` creates the parent directory recursively. [api-actions.mjs:executeSettingsAction] [config.mjs:saveJson] [atomic-file.mjs:writeFileAtomicSync]
 - `cli-status-snapshot.json`: written atomically the same way after every full telemetry build, outside test runtime only. [telemetry-builder.mjs:buildTelemetryPayloadInternal] [telemetry-builder.mjs:buildCliStatusSnapshot]
@@ -241,7 +242,7 @@ files.
 - `computeRuntimeCodeVersion` stats plugin source files and `mcp/dist/dashboard.html`. [config.mjs:computeRuntimeCodeVersion]
 
 ### Network
-- POST requests to the LS over loopback HTTP(S). The local `baseUrl` comes from env or discovery; the HTTP path to it goes through global `fetch` with no loopback check. [ls-rpc.mjs:postLsRpcOnce] [ls-discovery.mjs:postLoopbackHttpsJson]
+- POST requests to the LS over HTTP(S). Discovered base URLs are `127.0.0.1`; an `ANTIGRAVITY_LS_ADDRESS` base URL is used as given, with no loopback check. `https:` loopback URLs go through `postLoopbackHttpsJson`; every other URL (plain HTTP, or HTTPS to a non-loopback host) goes through global `fetch` with default TLS verification. [ls-rpc.mjs:postLsRpcOnce] [ls-discovery.mjs:postLoopbackHttpsJson]
 - RPC methods used:
   - `GetUserStatus` (every full build, the discovery handshake, and after each quota RPC)
   - `GetAllCascadeTrajectories` (only when local summaries are unavailable)

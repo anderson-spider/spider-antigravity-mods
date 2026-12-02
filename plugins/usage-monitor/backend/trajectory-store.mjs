@@ -1,5 +1,5 @@
 /**
- * @fileoverview Deep trajectory cache store and quota summary cache primitives shared by local and remote endpoints.
+ * @fileoverview Deep trajectory cache store and quota summary cache primitives.
  */
 
 import { inferCompactionStepModels, normalizeCachedStep } from './trajectory-metrics.mjs';
@@ -158,8 +158,6 @@ export function createTrajectoryCacheStore({
   }
 
   const store = {
-    cacheFilePath: filePath,
-    cacheState: state,
     cancelFlushTimer,
     getCachedTrajectory: (cascadeId) => cacheObj[cascadeId],
     listCachedTrajectoryEntries: () => Object.entries(cacheObj),
@@ -173,10 +171,6 @@ export function createTrajectoryCacheStore({
     persistTrajectoryCacheIfNeeded,
     flushTrajectoryCacheNow,
     clearCache,
-    dispose: () => {
-      cancelFlushTimer();
-      activeTrajectoryStores.delete(store);
-    },
   };
 
   activeTrajectoryStores.add(store);
