@@ -175,6 +175,7 @@ export function backendHarness({
         state.remoteCatalog = parsed;
       }
     },
+    writeFileAtomicSync:(p,s)=>ctx.writeFileSync(p,s),
     writeTrajectoryCacheFile:(p,data)=>{
       if (state.cacheWriteError) throw state.cacheWriteError;
       state.saves.push({path:p,data:JSON.parse(JSON.stringify(data))});

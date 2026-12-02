@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.2.3 - 2026-12-02
+
+### Fixed
+
+- **Atomic Settings & Snapshot Writes (`backend/atomic-file.mjs`, `backend/config.mjs`):** `saveJson` now writes `settings.json` and `cli-status-snapshot.json` to a unique `<file>.<uuid>.tmp` sibling and renames it over the target, matching the trajectory cache writer. The CLI `statusLine` reads both files while the MCP server rewrites them, and a crash or concurrent read of a half-written file previously made `loadJson` fall back to default settings.
+
+### Documentation
+
+- **Data Directory Resolution (`backend/config.mjs`, `README.md`):** Documented why the `sidecar_data` data directory still takes precedence over `${PLUGIN_DATA}`: the CLI `statusLine` is launched by `agy` outside `mcp_config.json`, never receives `${PLUGIN_DATA}`, and must find the same `settings.json` and status snapshot the MCP server writes. Corrected the README claim that fresh installations fall back to `${PLUGIN_DATA}`.
+
 ## 2.2.2 - 2026-12-01
 
 ### Fixed

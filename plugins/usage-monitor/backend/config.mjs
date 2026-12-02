@@ -8,11 +8,12 @@
  * 4. 跨子系统共享的内存态缓存容器（采用对象属性就地更新设计，兼容 ES Module 与 VM 沙箱）。
  */
 
-import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { normalizeFullSettings } from '../shared/settings-normalization.mjs';
+import { writeFileAtomicSync } from './atomic-file.mjs';
 import { isTestRuntime } from './runtime-env.mjs';
 import { writeTrajectoryCacheFile } from './trajectory-cache-file.mjs';
 import {
@@ -73,6 +74,17 @@ function resolveProductDataRoots() {
  * 兼容桌面端、Antigravity IDE 与无头 `agy` CLI（`~/.gemini/antigravity-cli`）：
  * 优先使用已存在的持久化目录，纯 CLI 服务器自动落入 `~/.gemini/antigravity-cli/sidecar_data/usage-monitor/panel/data`，
  * 避免落入插件源码目录而在自更新时丢失缓存与设置。
+ *
+ * The order is deliberate: keep `USAGE_MONITOR_PLUGIN_DATA` (`${PLUGIN_DATA}`) after the
+ * `sidecar_data` candidates and the `antigravityRoot` check. Two processes share `DATA_DIR`:
+ * - the MCP server (`mcp/main.mjs`), started from `mcp_config.json`, receives `${PLUGIN_DATA}`;
+ * - the CLI `statusLine` (`cli/statusline.mjs`), started by `agy` from `statusLine.command` in the
+ *   CLI `settings.json`, never receives it.
+ * The statusLine reads the `settings.json` (`enableCliStatusLine`, capsule slots) and
+ * `cli-status-snapshot.json` that the MCP server writes, so both processes must derive the same
+ * directory from paths alone. The `sidecar_data` layout is the only one both can derive, and it
+ * also keeps data written by the v1.x sidecar runtime (removed in 2.0.0) in place. Preferring
+ * `${PLUGIN_DATA}` would point the MCP server at a directory the statusLine cannot find.
  */
 function resolveDefaultDataDir() {
   const explicitDataDir = String(process.env.USAGE_MONITOR_DATA_DIR || '').trim();
@@ -196,6 +208,8 @@ export function loadJson(filePath, fallback) {
 
 /**
  * 将数据序列化为格式化 JSON 并写入 `DATA_DIR` 下的指定文件。
+ * Every file is replaced atomically (temporary sibling + rename) so concurrent readers such as
+ * the CLI `statusLine` never load a truncated `settings.json` or snapshot.
  *
  * @param {string} filePath 目标文件绝对路径
  * @param {*} data 待写入的数据对象
@@ -207,7 +221,7 @@ export function saveJson(filePath, data) {
     if (filePath === CACHE_FILE) {
       writeTrajectoryCacheFile(filePath, data);
     } else {
-      writeFileSync(filePath, JSON.stringify(data, null, 2), 'utf8');
+      writeFileAtomicSync(filePath, JSON.stringify(data, null, 2));
     }
     return true;
   } catch (err) {
