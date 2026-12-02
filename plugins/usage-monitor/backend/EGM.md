@@ -192,7 +192,7 @@ files.
   - `rebuildActiveCatalog` refills `MODEL_PRICING` and `PLACEHOLDER_MAP` in place, so imported references stay valid.
   - It increments `pricingCatalogRevision` on every call.
   - Entries and price phases with `input === 0` and `output === 0` are rejected. Placeholder entries need a non-empty `modelId` and `label`.
-  - `readInstalledPluginVersion` falls back to the hardcoded `'1.4.4'` when `plugin.json` has no valid version.
+  - `readInstalledPluginVersion` falls back to `'0.0.0'` when `plugin.json` has no valid version.
 
   [pricing-catalog.mjs:sanitizeCatalogPayload] [pricing-catalog.mjs:rebuildActiveCatalog] [pricing-catalog.mjs:isValidPlaceholderEntry] [pricing-catalog.mjs:readInstalledPluginVersion]
 - Quota pools use the canonical keys `Gemini`, `Argon`, `Carbon`, and `Claude & GPT`. A group that matches none of them gets a pool keyed by its group name, its bucket ID, or `Other`. The `Gemini` and `Claude & GPT` pools always exist. A bucket is classified as 5h or weekly from its window or name, falling back to whether it resets within 6 h. [quota-pools.mjs:buildOfficialQuotaPools] [quota-pools.mjs:classifyOfficialBucketWindow]

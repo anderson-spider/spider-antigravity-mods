@@ -306,9 +306,9 @@ export const SettingsGeneralTab = defineComponent({
         `${srcLabel} · ${formatCloudSyncTimeText(cs.lastSyncedAtMs, cs.catalogUpdatedAt)}`
       );
 
-      const curVer = cs.currentPluginVersion || '1.2.1';
+      const curVer = cs.currentPluginVersion;
       const modeTag = cs.installMode === 'git' ? 'Git' : 'ZIP';
-      patchText(versionVal, `v${curVer}`);
+      patchText(versionVal, curVer ? `v${curVer}` : '—');
       patchText(versionSub, t('settings.gen.updateOffSub', { mode: modeTag }));
       patchClasses(versionSub, { 'accent-ok': false });
     }
