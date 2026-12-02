@@ -136,7 +136,6 @@ export const TopLongPillNav = defineComponent({
       el: navEl,
       refs: { glider, tabButtons },
       onPropsChange: syncTabs,
-      getValue: () => getProps().modelValue,
     };
   },
 });

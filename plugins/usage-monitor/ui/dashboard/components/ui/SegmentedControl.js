@@ -211,7 +211,6 @@ export const SegmentedControl = defineComponent({
       el: rootEl,
       refs: { gliderEl, refreshGlider: syncGliderGeometry },
       onPropsChange: syncSegments,
-      getValue: () => getProps().modelValue,
     };
   },
 });

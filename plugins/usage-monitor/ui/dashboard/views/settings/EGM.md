@@ -34,7 +34,7 @@ Every change goes through `saveSettingsPatch` in `../../store/telemetryStore.js`
 - `[SettingsGeneralTab.js:appearanceSaveSeq]` Only the latest appearance save may show the saved or failed status.
 - `[SettingsGeneralTab.js:renderSettings]` On save failure, the controls roll back to the last known settings. The language and appearance changes already applied to the document are not reverted.
 - `[SettingsGeneralTab.js:renderCloudStatus]` Fallbacks:
-  - `currentPluginVersion` defaults to the hard-coded `'1.2.1'`.
+  - A missing `currentPluginVersion` shows `—` instead of a version.
   - `installMode` `'git'` shows `Git`; anything else shows `ZIP`.
 - `[SettingsOtherTab.js:resetConfirmArmed]` Reset needs two clicks. The first arms it, and a 3000 ms timer disarms it again.
 - `[SettingsOtherTab.js:isRebuilding]` / `[SettingsOtherTab.js:isResetting]` Re-entry guards keep the maintenance buttons disabled while the action runs.
