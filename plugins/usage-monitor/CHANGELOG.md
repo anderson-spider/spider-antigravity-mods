@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.2.2 - 2026-12-01
+
+### Fixed
+
+- **Restore Conversation Selector in Side Pane (`TopSessionHeader.js`, `controls.css`):** Keep the `.custom-select` conversation switcher visible on the `aux_pane` surface instead of replacing it with a non-interactive title. Because the Antigravity host does not expose the open conversation ID to `aux_pane` MCP Apps, auto-following the latest modified session can jump between parallel conversations; keeping the selector lets users pin a specific conversation while keeping the side pane focused (no `Usage` tab or cross-session `Live Activity` widget).
+
 ## 2.2.1 - 2026-12-01
 
 ### Fixed
