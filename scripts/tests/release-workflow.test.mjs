@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -18,6 +19,7 @@ import {
   collectLatestReleases,
   releaseCandidates,
   resolveReleaseTarget,
+  verifyPublishedCatalog,
 } from '../release-workflow.mjs';
 
 const SCRIPT = resolve(dirname(fileURLToPath(import.meta.url)), '../release-workflow.mjs');
@@ -279,5 +281,88 @@ describe('release-workflow.mjs', () => {
     const ok = run('resolve-target', `--root=${root}`);
     assert.equal(ok.status, 0, ok.stderr);
     assert.equal(ok.stdout, 'plugin=alpha\nversion=1.2.3\ntag=alpha-v1.2.3\nhas_build_ui=true\n');
+  });
+
+  // GitHub Pages can report a deployment as successful and keep serving the previous one.
+  describe('verify-pages', () => {
+    const built = '{"plugins":[{"name":"alpha","version":"1.2.3"}]}\n';
+    const stale = '{"plugins":[{"name":"alpha","version":"1.2.2"}]}\n';
+    const sha256 = createHash('sha256').update(built).digest('hex');
+    const answer = (body, status = 200) => ({
+      ok: status >= 200 && status < 300,
+      status,
+      arrayBuffer: async () => new TextEncoder().encode(body).buffer,
+    });
+    /** A fake `fetch` that answers with `bodies` in order and records the URLs it was asked for. */
+    const fakeFetch = (bodies) => {
+      const urls = [];
+      const fetchImpl = async (url) => {
+        urls.push(String(url));
+        const next = bodies[Math.min(urls.length - 1, bodies.length - 1)];
+        if (next instanceof Error) throw next;
+        return next;
+      };
+      return { urls, fetchImpl };
+    };
+    const quiet = { sleep: async () => {}, log: () => {} };
+
+    it('passes once the site serves the catalog that was built', async () => {
+      const { urls, fetchImpl } = fakeFetch([answer(stale), new Error('socket hang up'), answer('', 503), answer(built)]);
+      const result = await verifyPublishedCatalog({
+        siteUrl: 'https://example.github.io/mods/',
+        sha256: sha256.toUpperCase(),
+        attempts: 5,
+        fetchImpl,
+        ...quiet,
+      });
+
+      assert.equal(result.attempt, 4);
+      assert.equal(urls.length, 4);
+      // Every attempt asks for `marketplace.json` under its own cache key, so a CDN copy cannot answer.
+      for (const url of urls) assert.match(url, /^https:\/\/example\.github\.io\/mods\/marketplace\.json\?verify=/);
+      assert.equal(new Set(urls).size, 4);
+    });
+
+    it('accepts a site URL without the trailing slash', async () => {
+      const { urls, fetchImpl } = fakeFetch([answer(built)]);
+      await verifyPublishedCatalog({ siteUrl: 'https://example.github.io/mods', sha256, fetchImpl, ...quiet });
+      assert.match(urls[0], /^https:\/\/example\.github\.io\/mods\/marketplace\.json\?verify=/);
+    });
+
+    it('fails, naming what was served, when the site keeps the previous catalog', async () => {
+      const { urls, fetchImpl } = fakeFetch([answer(stale)]);
+      const staleSha = createHash('sha256').update(stale).digest('hex');
+      await assert.rejects(
+        verifyPublishedCatalog({ siteUrl: 'https://example.github.io/mods/', sha256, attempts: 3, fetchImpl, ...quiet }),
+        (error) => {
+          assert.match(error.message, /marketplace\.json does not match the catalog that was just deployed/);
+          assert.match(error.message, new RegExp(`expected sha256 ${sha256}`));
+          assert.match(error.message, new RegExp(`sha256 ${staleSha}`));
+          assert.match(error.message, /rebuild_pages_only/);
+          return true;
+        }
+      );
+      assert.equal(urls.length, 3);
+    });
+
+    it('hashes the built catalog and rejects a bad digest from the CLI', () => {
+      const dir = makeDir();
+      const catalog = join(dir, 'marketplace.json');
+      writeFileSync(catalog, built);
+      const outputs = join(dir, 'github-output');
+      const env = { ...process.env, GITHUB_OUTPUT: outputs };
+
+      const hashed = spawnSync(process.execPath, [SCRIPT, 'catalog-hash', '--file', catalog], { encoding: 'utf8', env });
+      assert.equal(hashed.status, 0, hashed.stderr);
+      assert.equal(readFileSync(outputs, 'utf8'), `catalog_sha256=${sha256}\n`);
+
+      const bad = spawnSync(
+        process.execPath,
+        [SCRIPT, 'verify-pages', '--site-url', 'https://example.github.io/mods/', '--sha256', 'not-a-digest'],
+        { encoding: 'utf8', env }
+      );
+      assert.equal(bad.status, 1);
+      assert.match(bad.stderr, /--sha256 must be a 64-character hex digest/);
+    });
   });
 });

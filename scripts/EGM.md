@@ -30,7 +30,11 @@ Callers:
     `release-workflow.mjs collect-releases --out <releases.json> --hash-dir <dir>`, then
     `build-catalog.mjs --input <releases.json> --out-dir _site --repo "$REPO" --plugins-dir plugins`, then
     `build-site.mjs --out-dir _site --repo "$REPO" --plugins-dir plugins`. It also runs when the `release` job is
-    skipped (`rebuild_pages_only`).
+    skipped (`rebuild_pages_only`). Its last script step, `release-workflow.mjs catalog-hash --file _site/marketplace.json`,
+    becomes the job output `catalog_sha256`.
+  - The `deploy-pages` job deploys the artifact, then runs
+    `release-workflow.mjs verify-pages --site-url <page_url> --sha256 <catalog_sha256>`, so the job fails when the
+    site does not serve the catalog that was built.
   - The workflow has no inline Node code; its only shell logic is the `gh release` create-or-update branch. The
     GitHub Release body keeps raw Markdown and is not truncated. The `updates.json` `releaseNotes` are the same
     CHANGELOG section as plain text when that section exists, because both split the CHANGELOG with
@@ -80,7 +84,7 @@ import their shared helpers from `release-utils.mjs`, which imports `SEMVER_REGE
   - `extractChangelogSection(changelog, version)` returns the raw Markdown of exactly that version, or `''`
     [release-utils.mjs:extractChangelogSection].
 - **`release-workflow.mjs`** (CLI commands `resolve-target`, `package-outputs`, `release-notes`,
-  `collect-releases`) [release-workflow.mjs:runCli]:
+  `collect-releases`, `catalog-hash`, `verify-pages`) [release-workflow.mjs:runCli]:
   - `resolveReleaseTarget({ eventName, refName, inputPlugin, rootDir })` returns
     `{ plugin, version, tag, hasBuildUi }` [release-workflow.mjs:resolveReleaseTarget].
   - `buildReleaseNotes({ changelogContent, plugin, version, tag, sha256 })` returns the Release body
@@ -89,6 +93,8 @@ import their shared helpers from `release-utils.mjs`, which imports `SEMVER_REGE
     [release-workflow.mjs:releaseCandidates].
   - `collectLatestReleases({ pluginNames, hashDir, gh, log })` returns the `--input` entries for
     `build-catalog.mjs` [release-workflow.mjs:collectLatestReleases].
+  - `verifyPublishedCatalog({ siteUrl, sha256, attempts, intervalMs, fetchImpl, sleep, log })` resolves to
+    `{ attempt }` or rejects [release-workflow.mjs:verifyPublishedCatalog].
 - **`check-egm.mjs`**:
   - `checkEgmContracts({ rootDir })` returns `{ ok, files, citations, errors: string[] }`
     [check-egm.mjs:checkEgmContracts].
@@ -115,6 +121,8 @@ Flags that take a value accept both `--flag value` and `--flag=value`.
   - `package-outputs`: `--meta <json>`.
   - `release-notes`: `--plugin`, `--version`, `--tag`, `--sha256` and `--out`.
   - `collect-releases`: `--out` and `--hash-dir`.
+  - `catalog-hash`: `--file`.
+  - `verify-pages`: `--site-url` and `--sha256` (64 hex characters, else it fails before any request).
 - **`package-plugin.mjs`**: the positional `<plugin-name>` plus `--help`/`-h`, `--json`, `--out-dir`, `--tag`, `--repo`
   and `--root` [package-plugin.mjs:parseArgs].
 - **`build-catalog.mjs`**: `--help`/`-h`, `--input`, `--artifacts-dir`, `--out-dir`, `--repo` and `--plugins-dir`
@@ -232,6 +240,12 @@ Every CLI exits 0 on success and on `--help`, and exits 1 on any thrown error. `
   prereleases, and keeps the newest release per plugin that has both
   `<name>-<version>.zip` and its `.sha256`, and throws when that `.sha256` holds no digest
   [release-workflow.mjs:collectLatestReleases] [release-workflow.mjs:releaseCandidates].
+- `verify-pages` compares the SHA-256 of `<site-url>/marketplace.json` with `--sha256`, ignoring case. It tries up to
+  12 times, 15 s apart, and each request carries a new `?verify=` query string so a CDN copy cannot answer. An HTTP
+  error, a network error or another digest counts as a failed try; after the last one it rejects and names the last
+  answer [release-workflow.mjs:verifyPublishedCatalog].
+- `runCli` returns a promise only for `verify-pages`; every other command finishes before it returns
+  [release-workflow.mjs:runCli].
 - A CHANGELOG heading inside a fenced code block never starts a section [release-utils.mjs:splitChangelogSections].
 
 ### Contract check (`check-egm.mjs`)
@@ -302,6 +316,9 @@ Every CLI exits 0 on success and on `--help`, and exits 1 on any thrown error. `
 - **`release-workflow.mjs`**:
   - Appends `key=value` lines to `$GITHUB_OUTPUT`, or prints them when it is unset [release-workflow.mjs:writeOutputs].
   - `release-notes` writes the `--out` file [release-workflow.mjs:runCli].
+  - `catalog-hash` reads the `--file` and writes the step output `catalog_sha256` [release-workflow.mjs:runCli].
+  - `verify-pages` sends HTTP GET requests to the deployed site (network) and logs each try
+    [release-workflow.mjs:verifyPublishedCatalog].
   - `collect-releases` runs `gh release list`, `gh release view` and `gh release download` (network, uses
     `GH_TOKEN`), writes the `.sha256` assets under `--hash-dir/<name>/`, and writes the `--out` JSON
     [release-workflow.mjs:collectLatestReleases].
