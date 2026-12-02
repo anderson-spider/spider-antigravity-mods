@@ -65,7 +65,6 @@ let deferredConvSyncTimer = null;
 let latestRequestSeq = 0;
 let latestConsumptionReqSeq = 0;
 let latestConversationSwitchSeq = 0;
-let endpointSwitchEpoch = 0;
 let activeForceCount = 0;
 let consecutivePollFailures = 0;
 let inFlightTelemetryPoll = null;
@@ -973,33 +972,6 @@ export function isEquivalentTelemetry(prev, next) {
   return true;
 }
 
-export function resetTelemetryForEndpointSwitch() {
-  endpointSwitchEpoch += 1;
-  latestRequestSeq += 1;
-  latestConsumptionReqSeq += 1;
-  latestConversationSwitchSeq += 1;
-  lastReceivedSteps = null;
-  inFlightTelemetryPoll = null;
-  consecutivePollFailures = 0;
-  consumptionCacheScopeSig = '';
-  abortSidecarApiKey('telemetry-poll');
-  abortSidecarApiKey('telemetry-force');
-  abortSidecarApiKey('consumption-range');
-  abortSidecarApiKey('consumption-presets');
-  abortSidecarApiKey('conversation-switch');
-  clearConsumptionRangeCache();
-  clearConversationViewCache();
-  if (feedbackTimer) {
-    clearTimeout(feedbackTimer);
-    feedbackTimer = null;
-  }
-  telemetryStore.setState({
-    selectedConversationId: '',
-    telemetry: null,
-    syncState: 'idle',
-  });
-}
-
 export async function fetchTelemetry({ force = false } = {}) {
   if (!force && activeForceCount > 0) {
     return telemetryStore.getState().telemetry;
@@ -1207,7 +1179,6 @@ async function fetchConsumptionRangeSlice({
   customStartMs = 0,
   customEndMs = 0,
 } = {}) {
-  const reqEpoch = endpointSwitchEpoch;
   const reqSeq = ++latestConsumptionReqSeq;
   const targetRange = String(range || 'today');
   const current = telemetryStore.getState();
@@ -1226,7 +1197,7 @@ async function fetchConsumptionRangeSlice({
       method: 'GET',
       abortKey: 'consumption-range',
     });
-    if (!payload || typeof payload !== 'object' || reqEpoch !== endpointSwitchEpoch) return null;
+    if (!payload || typeof payload !== 'object') return null;
 
     if (payload.scope === 'consumption' && payload.consumption) {
       const usageRev = Number(payload.usageRevision ?? payload.consumption.revision ?? 0);
@@ -1353,14 +1324,13 @@ export async function selectConversation(
   params.set('stepRevision', cachedSteps?.revision || '');
   params.set('scope', 'conversation');
 
-  const reqEpoch = endpointSwitchEpoch;
   const reqSettingsRev = settingsRevision;
   try {
     const payload = await callSidecarApi(`/api/telemetry?${params}`, {
       method: 'GET',
       abortKey: 'conversation-switch',
     });
-    if (!payload || typeof payload !== 'object' || reqEpoch !== endpointSwitchEpoch) return null;
+    if (!payload || typeof payload !== 'object') return null;
     if (switchSeq !== latestConversationSwitchSeq) return payload;
 
     const latestSt = telemetryStore.getState();
@@ -1522,13 +1492,11 @@ export function prefetchConsumptionPresets() {
   if (effectiveConvId) params.set('conversationId', effectiveConvId);
   params.set('scope', 'consumption-presets');
 
-  const reqEpoch = endpointSwitchEpoch;
   const task = callSidecarApi(`/api/telemetry?${params}`, {
     method: 'GET',
     abortKey: 'consumption-presets',
   })
     .then((payload) => {
-      if (reqEpoch !== endpointSwitchEpoch) return false;
       if (payload?.scope === 'consumption-presets' && payload.ranges && typeof payload.ranges === 'object') {
         const rev = Number(payload.usageRevision || currentRev || 0);
         for (const [rangeKey, entry] of Object.entries(payload.ranges)) {

@@ -78,7 +78,6 @@ The stdio MCP server and MCP App packaging for usage-monitor.
 - The tab allowlist `overview`, `consumption`, `steps`, `settings` is enforced on both the server and the bridge. Any other value becomes `null`. [server.mjs:VALID_TABS] [ui-bridge-entry.mjs:VALID_TABS]
 - The UI HTML is read once at startup and served from memory for the life of the process. It is re-read from disk only if the startup read failed. [main.mjs:dashboardHtmlPromise] [server.mjs:createCachedHtmlReader]
 - Startup work runs in `setImmediate` and never blocks or breaks `initialize`. This covers CLI status line setup, LS discovery, and the snapshot refresh timer. The refresh is single-flight, and runs only when the `enableCliStatusLine` setting is not false and an LS address is known. [main.mjs:snapshotRefreshInFlight] [main.mjs:CLI_SNAPSHOT_REFRESH_MS]
-- `main.mjs` passes `{ onRestart: () => {} }` to `dispatchBridgeApiRequest`. The current backend does not read `onRestart`. [main.mjs:mcp] [../backend/api-actions.mjs:dispatchBridgeApiRequest]
 - Shutdown is idempotent:
   - When stdin closes, the server waits for in-flight requests and then exits, with a forced exit after 2000 ms.
   - `SIGINT`, `SIGTERM`, and stdout `EPIPE` exit immediately with code 0.

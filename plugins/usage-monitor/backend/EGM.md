@@ -30,7 +30,7 @@ files.
 | `atomic-file.mjs` | Atomic text file replacement (temp sibling, then rename) used by `saveJson` |
 | `runtime-env.mjs` | Test-runtime switch |
 | `ls-discovery.mjs` | Local LS/Hub discovery (daemon files, OS processes) and loopback HTTPS POST |
-| `ls-rpc.mjs` | Local LS RPC client, model catalog, official quota summary |
+| `ls-rpc.mjs` | Local LS RPC client and official quota summary |
 | `sqlite-client.mjs`, `proto-wire.mjs`, `cli-sqlite-reader.mjs` | Read-only `node:sqlite` access, protobuf wire decoding, summary and trajectory readers |
 | `local-scanner.mjs` | Conversation enumeration and incremental trajectory sync |
 | `trajectory-metrics.mjs` | Pure step extraction: speed, TTFT, context breakdown, anomalies, live activity, swarm metadata |
@@ -72,7 +72,7 @@ files.
 ### `ls-rpc.mjs`
 - `callLsRpc(method, body = {}, timeoutMs = 5000)` resolves to the parsed JSON response from the local LS. [ls-rpc.mjs:callLsRpc]
 - `getOfficialQuotaSummary(forceRefresh, accountName)` returns `{data, fetchedAtMs, isStale, refreshFailed, error, fromCache}`. After each `RetrieveUserQuotaSummary` call it also calls `GetUserStatus` (2500 ms). It returns `{}` instead when that account does not match `accountName` or the account generation changed during the call. [ls-rpc.mjs:getOfficialQuotaSummary]
-- `getContextModelCatalog()` returns a cached promise of the `GetAvailableModels` models. The cache lasts 30 s per base URL and token, and the RPC times out after 1500 ms. No module calls it. `setLoopbackHttpsRequester` is re-exported. [ls-rpc.mjs:getContextModelCatalog]
+- `setLoopbackHttpsRequester` is re-exported from `ls-discovery.mjs`. [ls-discovery.mjs:setLoopbackHttpsRequester]
 
 ### `sqlite-client.mjs`, `proto-wire.mjs`, `cli-sqlite-reader.mjs`
 - `sqlite-client.mjs`: `SQLITE_IN_CHUNK_SIZE` (400), `getNodeSqliteDatabaseSync()`, `hasBuiltinNodeSqlite()`, `computeSqliteWalSig(dbPath) -> {exists, mtimeMs, sig}`, `isSqliteBusyError`, `withReadOnlySqliteDb(dbPath, queryFn)`, `normalizeSqliteIsoTime`. [sqlite-client.mjs:withReadOnlySqliteDb] [sqlite-client.mjs:computeSqliteWalSig]
@@ -247,9 +247,8 @@ files.
   - `GetAllCascadeTrajectories` (only when local summaries are unavailable)
   - `GetCascadeTrajectory`
   - `RetrieveUserQuotaSummary` (6000 ms)
-  - `GetAvailableModels`
 
-  [telemetry-builder.mjs:readTelemetrySources] [local-scanner.mjs:enumerateAndSyncConversations] [ls-rpc.mjs:getOfficialQuotaSummary] [ls-rpc.mjs:getContextModelCatalog]
+  [telemetry-builder.mjs:readTelemetrySources] [local-scanner.mjs:enumerateAndSyncConversations] [ls-rpc.mjs:getOfficialQuotaSummary]
 - No cloud catalog sync takes place: `cloudSyncState` is in-memory metadata only. [pricing-catalog.mjs:getCloudStatus]
 
 ### Child processes

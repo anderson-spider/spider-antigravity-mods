@@ -1,6 +1,6 @@
 /**
  * @fileoverview Shared lightweight W3C-compatible Mock DOM for Node `vm` UI & overlay tests.
- * Replaces 6 separate copy-pasted inline mock DOM classes across `window-bridge.test.mjs`.
+ * Shared by the dashboard component and store tests instead of per-file inline mock DOM classes.
  */
 
 const ATTR_TOKEN_RE = /\[\s*([a-zA-Z0-9_:-]+)\s*(?:([*^$~|]?=)\s*(?:"([^"]*)"|'([^']*)'|([^\]]*)))?\s*\]/g;
