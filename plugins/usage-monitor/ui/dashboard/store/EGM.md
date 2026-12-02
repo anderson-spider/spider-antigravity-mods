@@ -29,7 +29,7 @@ External plugin-level dependencies: `shared/settings-normalization.mjs` (normali
 - `[telemetryStore.js:startAsyncTelemetryLoop]` `startAsyncTelemetryLoop(intervalMs = 2000) -> stop`. `[telemetryStore.js:stopAsyncTelemetryLoop]` stops the loop.
 - `[telemetryStore.js:resolveScopedConversation]` `(telemetry, selectedAgentScope = 'all', ctxInspectorAgentId = 'auto', includeSteps = false) -> { hasSubagents, effectiveScope, effectiveCtxScope, agents, subagents, mainAgent, aggregated, scopedConv, ctxAgent }`.
 - `[telemetryStore.js:resolveHostRouteMatch]` `(telemetry, rawRouteId) -> { rootConv, childAgent, isChildRoute } | null`. `[telemetryStore.js:isMacHostPlatform]` returns a boolean.
-- `[telemetryStore.js:isEquivalentTelemetry]`, `[telemetryStore.js:resetTelemetryForEndpointSwitch]`, `[telemetryStore.js:clearConsumptionRangeCache]`, `[telemetryStore.js:clearConversationViewCache]` Equivalence check and cache control. `[telemetryStore.js:extractHostRouteCascadeId]` is a stub that always returns `''`.
+- `[telemetryStore.js:isEquivalentTelemetry]`, `[telemetryStore.js:clearConsumptionRangeCache]`, `[telemetryStore.js:clearConversationViewCache]` Equivalence check and cache control. `[telemetryStore.js:extractHostRouteCascadeId]` is a stub that always returns `''`.
 - `[telemetryStore.js:formatAgentBadgeText]` Re-exports from `../core/formatters.js`: `formatAgentBadgeText`, `formatAgentLabel`, `formatConversationMeta`, `formatLiveActivityDetail`, `formatLiveActivityLabel`, `getAgentBadgeClass`.
 - `[uiStore.js:uiStore]` Store state and initial values:
   - `surface`
@@ -45,7 +45,7 @@ External plugin-level dependencies: `shared/settings-normalization.mjs` (normali
 
 ## Invariants
 
-- `[telemetryStore.js:latestRequestSeq]` Every telemetry request takes a sequence number. A response is applied only if its number is still the latest. Conversation switches (`latestConversationSwitchSeq`) and consumption requests (`latestConsumptionReqSeq`) use their own sequences, and an endpoint switch invalidates everything in flight (`endpointSwitchEpoch`).
+- `[telemetryStore.js:latestRequestSeq]` Every telemetry request takes a sequence number. A response is applied only if its number is still the latest. Conversation switches (`latestConversationSwitchSeq`) and consumption requests (`latestConsumptionReqSeq`) use their own sequences.
 - `[telemetryStore.js:inFlightTelemetryPoll]` A non-forced poll reuses the in-flight promise for the same query. `[telemetryStore.js:activeForceCount]` While a forced fetch is active, polls return the current state without a request.
 - `[telemetryStore.js:requestTelemetry]` Rejects payloads that have neither `activeConversation` nor a `conversations` array.
   - When the server reports unchanged steps (`stepRevision`), the cached steps are reused.
@@ -86,7 +86,6 @@ External plugin-level dependencies: `shared/settings-normalization.mjs` (normali
   - `[telemetryStore.js:saveSettingsPatch]` POST `/api/settings`
   - `[telemetryStore.js:resetAllSettings]` POST `/api/settings/reset`, then GET `/api/telemetry` through `fetchTelemetry`
   - `[telemetryStore.js:rebuildTrajectoryCache]` POST `/api/cache/rebuild`
-- `[telemetryStore.js:resetTelemetryForEndpointSwitch]` Aborts the `telemetry-poll`, `telemetry-force`, `consumption-range`, `consumption-presets` and `conversation-switch` keys, clears the caches, and resets the store selection.
 - Timers:
   - `[telemetryStore.js:pollTimer]` poll loop `setTimeout`
   - `feedbackTimer`: sets the sync state back to idle after 1100 ms

@@ -4,7 +4,7 @@
  * 负责：
  * 1. 向本机 Language Server 发起带 CSRF 鉴权与超时保护的 Connect RPC 调用 (`callLsRpc`)，
  *    HTTPS 仅对回环地址 (`127.0.0.1`/`localhost`/`::1`) 允许宿主自签证书；
- * 2. 拉取并缓存 `RetrieveUserQuotaSummary` 官方实时配额摘要与 `GetAvailableModels` 模型目录。
+ * 2. 拉取并缓存 `RetrieveUserQuotaSummary` 官方实时配额摘要。
  */
 
 import { lsRuntimeEndpoint, quotaSummaryCache } from './config.mjs';
@@ -20,28 +20,6 @@ export { setLoopbackHttpsRequester };
 
 const QUOTA_CACHE_TTL_MS = 60_000;
 const QUOTA_RETRY_COOLDOWN_MS = 5_000;
-
-let contextModelCatalog = null;
-
-export function getContextModelCatalog() {
-  const { baseUrl, csrfToken } = lsRuntimeEndpoint;
-  if (
-    !contextModelCatalog ||
-    contextModelCatalog.baseUrl !== baseUrl ||
-    contextModelCatalog.csrfToken !== csrfToken ||
-    Date.now() >= contextModelCatalog.expiresAt
-  ) {
-    contextModelCatalog = {
-      baseUrl,
-      csrfToken,
-      expiresAt: Date.now() + 30000,
-      promise: callLsRpc('GetAvailableModels', {}, 1500)
-        .then((data) => data?.response?.models)
-        .catch(() => null),
-    };
-  }
-  return contextModelCatalog.promise;
-}
 
 async function postLsRpcOnce(baseUrl, csrfToken, method, body, timeoutMs) {
   const urlStr = `${baseUrl}/exa.language_server_pb.LanguageServerService/${method}`;
