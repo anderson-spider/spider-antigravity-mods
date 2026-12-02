@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { submitDraft, type RunAction } from '../lib/actions.ts'
 import {
   DEFAULT_DISCUSSION_FILTER,
   filterAndSortDiscussions,
@@ -36,7 +37,7 @@ export function DiscussionsTab({
   attachedIds: ReadonlySet<string>
   onOpenLink: (url: string) => void
   onJumpToFile: (path: string) => void
-  onRunAction: (action: string, extra?: Record<string, unknown>) => Promise<void>
+  onRunAction: RunAction
   onFixDiscussion: (discussion: DiscussionItem) => Promise<void>
   onAddDiscussionToChat: (discussion: DiscussionItem) => Promise<void>
 }) {
@@ -80,28 +81,37 @@ export function DiscussionsTab({
   const submitReply = async (discussionId: string, draft: boolean) => {
     const body = replyText.trim()
     if (!body) return
-    await onRunAction('reply', { discussionId, body, draft })
-    setReplyText('')
-    setReplyingId(null)
+    await submitDraft(
+      () => onRunAction('reply', { discussionId, body, draft }),
+      () => {
+        setReplyText('')
+        setReplyingId(null)
+      },
+    )
   }
 
   const submitEdit = async () => {
     if (!editingNote) return
     const body = editingNote.body.trim()
     if (!body) return
-    await onRunAction('edit_note', {
-      noteId: editingNote.id,
-      body,
-      draft: editingNote.kind === 'draft',
-    })
-    setEditingNote(null)
+    await submitDraft(
+      () =>
+        onRunAction('edit_note', {
+          noteId: editingNote.id,
+          body,
+          draft: editingNote.kind === 'draft',
+        }),
+      () => setEditingNote(null),
+    )
   }
 
   const submitComment = async (draft: boolean) => {
     const body = newComment.trim()
     if (!body) return
-    await onRunAction('comment', { body, draft })
-    setNewComment('')
+    await submitDraft(
+      () => onRunAction('comment', { body, draft }),
+      () => setNewComment(''),
+    )
   }
 
   const toggleExpandedResolved = (id: string) => {

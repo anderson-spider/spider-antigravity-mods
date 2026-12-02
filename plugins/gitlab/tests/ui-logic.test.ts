@@ -1,5 +1,6 @@
 import type { App } from '@modelcontextprotocol/ext-apps'
 import { ServerBridge } from '../ui/src/bridge.ts'
+import { submitDraft } from '../ui/src/lib/actions.ts'
 import { buildSplitPairs, parseUnifiedDiff, tokenizeCode } from '../ui/src/lib/diff.ts'
 import { buildDiffFileTree, filterDiffFiles, splitFilePath } from '../ui/src/lib/fileTree.ts'
 import {
@@ -711,4 +712,24 @@ test('filterAndSortDiscussions hides resolved & bots by default and supports new
   const oldestWithAll = filterAndSortDiscussions(all, { showResolved: true, showBots: true }, 'oldest')
   expect(oldestWithAll.visible.map((d) => d.id)).toEqual(['open-old', 'resolved', 'general-new', 'bot'])
   expect(oldestWithAll.hiddenCount).toBe(0)
+})
+
+test('submitDraft clears the composer only after a successful write and keeps the draft on failure', async () => {
+  let cleared = 0
+  const clear = () => {
+    cleared += 1
+  }
+
+  expect(await submitDraft(async () => true, clear)).toBe(true)
+  expect(cleared).toBe(1)
+
+  expect(await submitDraft(async () => false, clear)).toBe(false)
+  expect(cleared).toBe(1)
+
+  await expect(
+    submitDraft(async () => {
+      throw new Error('bridge down')
+    }, clear),
+  ).rejects.toThrow('bridge down')
+  expect(cleared).toBe(1)
 })
