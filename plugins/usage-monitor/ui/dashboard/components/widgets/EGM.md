@@ -8,7 +8,7 @@ Widgets read `uiStore` only as a fallback, when no `getCtxAgentId`/`setCtxAgentI
 
 ## Interface
 
-- `[CapsuleBarWidget.js:CapsuleBarWidget]` Non-interactive preview of the host capsule bar. Its buttons are `aria-hidden` with `tabindex -1`, inside a `preview-capsule-bar` host with a mock "Antigravity" window title. Its only consumer is `../../views/settings/SettingsStructureTab.js`. Takes no props and exposes `refs.update({ data })`. Reads `settings.showTopbarMultiSession`, `settings.topbarCapsuleSlots`, `quotas` and `activeConversation`.
+- `[CapsuleBarWidget.js:CapsuleBarWidget]` Non-interactive preview of the host capsule bar. Its buttons are `aria-hidden` with `tabindex -1`, inside a `preview-capsule-bar` host with a mock "Antigravity" window title. Its only consumer is `../../views/settings/SettingsStructureTab.js`. Takes no props. Refs: `{ update({ data }), multiBtn, capsuleBtn, capsuleSlots, capsuleSeps, hostBarEl }`. Reads `settings.showTopbarMultiSession`, `settings.topbarCapsuleSlots`, `quotas` and `activeConversation`.
 - `[CapsuleBarWidget.js:RING_RADIUS]` / `[CapsuleBarWidget.js:RING_CIRCUMFERENCE]` Geometry of the context ring: `5.2` and `+(2*PI*r).toFixed(2)` (32.67).
 - `[CapsuleBarWidget.js:tokenizeCapsuleOdometerText]` / `[CapsuleBarWidget.js:patchCapsuleOdometerText]` Split text into per-digit odometer reels and patch them. Under Modern UI the digits roll; otherwise the text is patched plainly.
 - `[CapsuleBarWidget.js:buildCapsuleSlotContext]` Returns `{ hasTelemetry, usedPct, dashOffset, isRunning, tps, avgTps, ttft, stepCost, sessionCost, cacheHitPct, latestPromptTokens, sessionTokens, quotas }`. When `data` is falsy it returns only `{ hasTelemetry: false }`.
@@ -23,13 +23,13 @@ Widgets read `uiStore` only as a fallback, when no `getCtxAgentId`/`setCtxAgentI
   - Props: `interactive`, `preview`, `defaultExpandRunningSubs`, `showSessionExtras`, `onSelectSession(cascadeId)`, `onLayoutChange()`, `getCtxAgentId()`, `isVisibleFn()`.
   - Refs: `{ update({ data, items, hostRouteConversationId }), pauseTicker, resumeTicker, stopLiveTicker }`.
 - `[MetricMatrixWidget.js:MetricMatrixWidget]` Overview metric grid. Prop: `getCtxAgentId()`. Exposes `refs.update({ data })`. Cells come from `resolveOverviewMetricCell`.
-- `[QuotaPoolsWidget.js:QuotaPoolsWidget]` Quota pools panel. Prop: `compactHover`. Exposes `refs.update({ data, minuteTick })`.
+- `[QuotaPoolsWidget.js:QuotaPoolsWidget]` Quota pools panel. Prop: `compactHover`. Refs: `{ update({ data, minuteTick }), poolsListEl }`.
 - `[QuotaPoolsWidget.js:computeQuotaPace]` `({ usedPct, resetTime, windowMs, nowMs }) -> { expectedPct, usedPct, deltaPct, paceRatio, status } | null`.
 - Other QuotaPoolsWidget exports:
   - `[QuotaPoolsWidget.js:QUOTA_WINDOW_5H_MS]` and `[QuotaPoolsWidget.js:QUOTA_WINDOW_WEEKLY_MS]`: window lengths.
   - `[QuotaPoolsWidget.js:buildQuotaPoolItems]`, `[QuotaPoolsWidget.js:createPoolQuotaRow]`, `[QuotaPoolsWidget.js:syncPoolQuotaRow]` and `[QuotaPoolsWidget.js:quotaPoolRowSig]`: build, create and patch pool rows.
   - `[QuotaPoolsWidget.js:formatQuotaPaceSummary]` and `[QuotaPoolsWidget.js:formatQuotaSummaryFooter]`: text helpers.
-- `[SessionHealthWidget.js:SessionHealthWidget]` Session health panel. Prop: `getCtxAgentId()`. Exposes `refs.update({ data })`. `[SessionHealthWidget.js:formatFindingText]` translates a finding `{ code, params }`.
+- `[SessionHealthWidget.js:SessionHealthWidget]` Session health panel. Prop: `getCtxAgentId()`. Refs: `{ update({ data }), statusPillEl, collapseBannerEl, reasonChipsEl, hygieneChipsEl, findingsListEl }`. `[SessionHealthWidget.js:formatFindingText]` translates a finding `{ code, params }`.
 - `[StepTableWidget.js:StepTableWidget]` Step table.
   - Props: `standalone`, `interactiveBadges`, `onSelectAgentScopes(scopes)`, `onVirtualHeightChange()`, `getBoundsEl()`.
   - Refs: `renderStepTable(tableSteps, cascadeId, colKeys, locale, opts)`, `syncTableHeaderColumns`, `refreshViewport`, `showAnomalyTip`, `hideAnomalyTip`, `hideTurnTip`, `setBoundsElGetter`.

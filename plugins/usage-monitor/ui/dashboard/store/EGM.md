@@ -25,7 +25,7 @@ External plugin-level dependencies: `shared/settings-normalization.mjs` (normali
 - `[telemetryStore.js:prefetchConsumptionPresets]` `prefetchConsumptionPresets() -> Promise<boolean>`. Sends GET `/api/telemetry?...&scope=consumption-presets`.
 - `[telemetryStore.js:saveSettingsPatch]` `saveSettingsPatch(patch) -> Promise<void>`. Sends POST `/api/settings`.
 - `[telemetryStore.js:resetAllSettings]` `resetAllSettings() -> Promise<res>`. Sends POST `/api/settings/reset`, clears both caches and drops the in-flight poll, then starts a non-forced fetch without awaiting it.
-- `[telemetryStore.js:rebuildTrajectoryCache]` `rebuildTrajectoryCache() -> Promise<res>`. Sends POST `/api/cache/rebuild`, then makes a forced fetch.
+- `[telemetryStore.js:rebuildTrajectoryCache]` `rebuildTrajectoryCache() -> Promise<res>`. Sends POST `/api/cache/rebuild`, clears both caches, then awaits a forced fetch.
 - `[telemetryStore.js:startAsyncTelemetryLoop]` `startAsyncTelemetryLoop(intervalMs = 2000) -> stop`. `[telemetryStore.js:stopAsyncTelemetryLoop]` stops the loop.
 - `[telemetryStore.js:resolveScopedConversation]` `(telemetry, selectedAgentScope = 'all', ctxInspectorAgentId = 'auto', includeSteps = false) -> { hasSubagents, effectiveScope, effectiveCtxScope, agents, subagents, mainAgent, aggregated, scopedConv, ctxAgent }`.
 - `[telemetryStore.js:resolveHostRouteMatch]` `(telemetry, rawRouteId) -> { rootConv, childAgent, isChildRoute } | null`. `[telemetryStore.js:isMacHostPlatform]` returns a boolean.
@@ -56,7 +56,7 @@ External plugin-level dependencies: `shared/settings-normalization.mjs` (normali
 - `[telemetryStore.js:pendingSettingsMutations]` `saveSettingsPatch` applies its changes optimistically, recording a revision per key. On failure, it rolls back only the keys it still owns, then rethrows.
 - `[telemetryStore.js:reconcileIncomingTelemetrySettings]` Incoming telemetry settings are overlaid with values committed after the request started, and with pending mutations, so a save is never undone by an older poll.
 - `[telemetryStore.js:TELEMETRY_RECOMPUTE_SETTING_KEYS]` A patch that touches `weeklyLimitMode`, `weeklyTokenBudget` or `weeklyCostBudget` clears both caches and triggers a refetch.
-- `[telemetryStore.js:MAX_CONSUMPTION_RANGE_CACHE]` / `[telemetryStore.js:MAX_CONVERSATION_VIEW_CACHE]` LRU caches holding 12 entries each. `[telemetryStore.js:syncConsumptionCacheScope]` clears both caches when the account, weekly-limit mode or catalog scope changes.
+- `[telemetryStore.js:MAX_CONSUMPTION_RANGE_CACHE]` / `[telemetryStore.js:MAX_CONVERSATION_VIEW_CACHE]` Caches capped at 12 entries each. A write moves its key to the newest position and evicts the oldest entries; a read does not change the order. `[telemetryStore.js:syncConsumptionCacheScope]` clears both caches when the account, weekly-limit mode or catalog scope changes.
 - `[telemetryStore.js:CONSUMPTION_PRESET_KEYS]` Preset ranges: `cycle`, `today`, `24h`, `7d`, `14d`, `30d`, `all`.
 - `[telemetryStore.js:selectConsumptionTimeRange]` Does not check that the custom start is before the end. Callers order the bounds.
 - `[telemetryStore.js:selectConsumptionTimeRange]` On a `consumptionRangeCache` hit, the cached slice is applied at once. No request is sent when the cached revision equals the current `consumption.revision`; with a stale revision, the slice is fetched after the cache is applied.
@@ -85,7 +85,7 @@ External plugin-level dependencies: `shared/settings-normalization.mjs` (normali
   - `[telemetryStore.js:prefetchConsumptionPresets]` GET `/api/telemetry` with `scope=consumption-presets`
   - `[telemetryStore.js:saveSettingsPatch]` POST `/api/settings`
   - `[telemetryStore.js:resetAllSettings]` POST `/api/settings/reset`, then GET `/api/telemetry` through `fetchTelemetry`
-  - `[telemetryStore.js:rebuildTrajectoryCache]` POST `/api/cache/rebuild`
+  - `[telemetryStore.js:rebuildTrajectoryCache]` POST `/api/cache/rebuild`, then a forced GET `/api/telemetry` through `fetchTelemetry`
 - Timers:
   - `[telemetryStore.js:pollTimer]` poll loop `setTimeout`
   - `feedbackTimer`: sets the sync state back to idle after 1100 ms

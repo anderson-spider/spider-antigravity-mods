@@ -19,7 +19,7 @@ The `styles/` folder holds only CSS: design tokens, controls, and per-view sheet
   6. Start the theme observers.
   7. Call `startAsyncTelemetryLoop(2000)`.
 - `[main.js:init]` Runs on import. Waits for `DOMContentLoaded` if the document is still loading.
-- `[App.js:App]` `defineComponent`. Renders `main.app-shell`, made of a top deck (`TopSessionHeader`, `TopLongPillNav`) and a viewport with the 4 view panes.
+- `[App.js:App]` `defineComponent`. Renders `main.app-shell`, made of a top deck (`TopSessionHeader`, `TopLongPillNav`) and a viewport with the 4 view panes. Refs: `{ sessionHeader, topPillNav, overviewView, consumptionView, stepsView, settingsView }` (the child instances).
 - `[App.js:viewMap]` Maps `overview`, `consumption`, `steps` and `settings` to `LiveOverviewView`, `ConsumptionView`, `StepsDetailView` and `SettingsView`.
 - `[App.js:VALID_NAV_TABS]` `window.mcpBridge.onToolNavigation(nav)` accepts `nav.tab` (one of the 4 view keys) and an optional `nav.conversationId`.
 - Host bridge expected on `window.mcpBridge`, with every method optional: `getHostContext`, `onHostLocaleChange`, `getSurface`, `onSurfaceChange`, `onToolNavigation`, `fetch`, `conversationId`. It is provided by `mcp/ui-bridge-entry.mjs`.
