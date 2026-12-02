@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.2.5 - 2026-12-02
+
+### Fixed
+
+- **No Stale Version Fallbacks (`backend/pricing-catalog.mjs`, `ui/dashboard/views/settings/SettingsGeneralTab.js`):** `readInstalledPluginVersion` fell back to a hardcoded `1.4.4` and the Settings "Installed version" cell to `1.2.1` when no version was available, so a broken install could report an old release as current. The backend now returns the `0.0.0` sentinel (as the MCP server already does), and the Settings cell shows `—` when the version is unknown.
+
+### Removed
+
+- **Unreachable `getValue` (`ui/dashboard/components/ui/SegmentedControl.js`, `ui/dashboard/components/ui/TopLongPillNav.js`):** Both components returned a top-level `getValue` from `setup`, but `defineComponent` only exposes `refs`, `methods` and its own helpers, so it could never be called. Nothing used it.
+
 ## 2.2.4 - 2026-12-02
 
 ### Removed
