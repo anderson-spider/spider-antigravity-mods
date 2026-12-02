@@ -32,7 +32,8 @@ const SEMVER_REGEX = /^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/;
 const DETERMINISTIC_MTIME = new Date('2026-01-01T00:00:00.000Z');
 
 const COMMON_EXCLUDED_DIRS = new Set(['tests', 'node_modules', '.git', '.data']);
-const COMMON_EXCLUDED_FILES = new Set(['package.json', 'tsconfig.json', '.DS_Store']);
+// EGM.md files are repository-only architecture contracts (Elephant-Goldfish Model) for contributors and agents.
+const COMMON_EXCLUDED_FILES = new Set(['package.json', 'tsconfig.json', '.DS_Store', 'EGM.md']);
 
 const REACT_UI_PLUGINS = new Set(['claude-agent', 'gitlab']);
 const REACT_UI_EXCLUDED_PATHS = new Set([

@@ -99,6 +99,8 @@ function createValidRepoFixture(rootDir) {
   writeFile(join(rootDir, 'plugins/claude-agent/package.json'), '{"name":"claude-agent"}');
   writeFile(join(rootDir, 'plugins/claude-agent/tsconfig.json'), '{}');
   writeFile(join(rootDir, 'plugins/claude-agent/.DS_Store'), 'junk');
+  writeFile(join(rootDir, 'plugins/claude-agent/EGM.md'), '# claude-agent contract\n');
+  writeFile(join(rootDir, 'plugins/claude-agent/server/EGM.md'), '# server contract\n');
   writeFile(join(rootDir, 'plugins/claude-agent/node_modules/pkg/index.js'), '');
   writeFile(join(rootDir, 'plugins/claude-agent/tests/mcp.test.ts'), '');
   writeFile(join(rootDir, 'plugins/claude-agent/server/helper.test.ts'), '');
@@ -226,6 +228,8 @@ describe('package-plugin.mjs', () => {
       'package.json',
       'tsconfig.json',
       '.DS_Store',
+      'EGM.md',
+      'server/EGM.md',
       'ui/app.html',
       'ui/tsconfig.json',
       'ui/vite.config.ts',

@@ -1,0 +1,235 @@
+# Release, Catalog, and Site Tooling (`scripts`)
+
+## Overview
+
+These Node ESM scripts check version consistency, package each plugin into a release zip, build the marketplace
+catalog JSON, and render the static catalog site. They use only Node built-ins (and the `zip` CLI). Each script can
+run as a CLI or be imported. The CLI runs only when `realpath(process.argv[1])` equals the module's own file, so
+importing a script has no side effects.
+
+Callers:
+
+- Root `package.json`:
+  - `check:versions` runs `node scripts/check-versions.mjs`.
+  - `build:site` runs `node scripts/build-site.mjs --local --out-dir _site`.
+  - `test:scripts` runs `node --test 'scripts/tests/*.test.mjs'`.
+- `.github/workflows/ci.yml`:
+  - Runs `pnpm check`.
+  - Runs `package-plugin.mjs <plugin> --out-dir /tmp/ci-packages --json` for each plugin.
+  - Runs `build-catalog.mjs --artifacts-dir ...`, then `build-site.mjs --out-dir ... --plugins-dir plugins`. Neither
+    step passes `--repo`, so both rely on the hardcoded `DEFAULT_REPO` slug.
+- `.github/workflows/release.yml`:
+  - Triggers: tags matching one of four hardcoded prefixes (`claude-agent-v*`, `gitlab-v*`, `sonarqube-v*`,
+    `usage-monitor-v*`), so a new plugin needs a workflow edit; and `workflow_dispatch` with `plugin` and
+    `rebuild_pages_only` inputs.
+  - The `release` job runs `pnpm check:versions` and
+    `package-plugin.mjs "$PLUGIN" --out-dir dist --tag "$TAG" --repo "$REPO" --json`.
+  - A separate `build-pages` job runs
+    `build-catalog.mjs --input <releases.json> --out-dir _site --repo "$REPO" --plugins-dir plugins`, then
+    `build-site.mjs --out-dir _site --repo "$REPO" --plugins-dir plugins`. It also runs when the `release` job is
+    skipped (`rebuild_pages_only`).
+  - The workflow duplicates some script logic inline: it has its own `compareSemver` and `.sha256` parsing to collect
+    releases. Its GitHub Release body comes from a separate changelog extractor that keeps raw
+    Markdown, does not truncate, and falls back to ``Release `<tag>`.``. The `updates.json` `releaseNotes` come from
+    `extractReleaseNotes` instead, so the two release-note texts can differ.
+
+`build-site.mjs` imports `extractReleaseNotes` from `build-catalog.mjs`. It also consumes the static assets in
+[`../site/EGM.md`](../site/EGM.md).
+
+## Interface
+
+### Exports
+
+- **`check-versions.mjs`**:
+  - `checkVersions({ rootDir })` returns `{ ok, rootDir, plugins: [{ name, version }], errors: string[] }`. It never
+    throws on a failed check [check-versions.mjs:checkVersions].
+  - `extractTopChangelogVersion(content)` returns `string | null` [check-versions.mjs:extractTopChangelogVersion].
+  - `parseReadmePluginVersions(content)` returns `Map<name, { rawVersionCell, version }>`
+    [check-versions.mjs:parseReadmePluginVersions].
+  - `findHardcodedVersionLiterals(source)` returns `[{ label, identifier, version, line }]`
+    [check-versions.mjs:findHardcodedVersionLiterals].
+  - `SEMVER_REGEX` [check-versions.mjs:SEMVER_REGEX].
+- **`package-plugin.mjs`**:
+  - `packagePlugin({ pluginName, rootDir, outDir, tag, repo })` returns
+    `{ name, version, tag, zipPath, sha256Path, sha256, bytes }` [package-plugin.mjs:packagePlugin]. `outDir` defaults
+    to `dist/` in the repository that contains the script, not under a custom `rootDir`/`--root`
+    [package-plugin.mjs:DEFAULT_ROOT].
+  - `package-plugin.mjs`, `build-catalog.mjs` and `build-site.mjs` default `repo` to their hardcoded `DEFAULT_REPO`
+    slug [package-plugin.mjs:DEFAULT_REPO] [build-catalog.mjs:DEFAULT_REPO] [build-site.mjs:DEFAULT_REPO].
+  - `shouldExcludePluginPath(relPosixPath, pluginName, { isReactUi })` returns a boolean
+    [package-plugin.mjs:shouldExcludePluginPath].
+  - `rewriteReadmeScreenshotLinks(readme, { repo, tag, pluginName })` returns the rewritten README text
+    [package-plugin.mjs:rewriteReadmeScreenshotLinks].
+- **`build-catalog.mjs`**:
+  - `buildCatalog({ inputPath, artifactsDir, outDir, repo, pluginsDir, updatedAt })` returns
+    `{ marketplacePath, updatesPath, marketplace, updates }` [build-catalog.mjs:buildCatalog].
+  - `extractReleaseNotes(changelog, version?)` returns plain text [build-catalog.mjs:extractReleaseNotes].
+- **`build-site.mjs`**:
+  - `buildSite({ outDir, repo, pluginsDir, siteDir, local, updatedAt })` returns
+    `{ indexPath, pluginsCount, plugins }` [build-site.mjs:buildSite].
+  - `readPngDimensions(path)` returns `{ width, height }` or `null` [build-site.mjs:readPngDimensions].
+  - `extractScreenshotsFromReadme(readme)` returns `[{ file, alt, caption }]`
+    [build-site.mjs:extractScreenshotsFromReadme].
+
+### CLI flags
+
+Flags that take a value accept both `--flag value` and `--flag=value`.
+
+- **`check-versions.mjs`**: `--help`/`-h` and `--root <dir>` [check-versions.mjs:parseArgs].
+- **`package-plugin.mjs`**: the positional `<plugin-name>` plus `--help`/`-h`, `--json`, `--out-dir`, `--tag`, `--repo`
+  and `--root` [package-plugin.mjs:parseArgs].
+- **`build-catalog.mjs`**: `--help`/`-h`, `--input`, `--artifacts-dir`, `--out-dir`, `--repo` and `--plugins-dir`
+  [build-catalog.mjs:parseArgs].
+- **`build-site.mjs`**: `--help`/`-h`, `--out-dir`, `--repo`, `--plugins-dir`, `--site-dir` and `--local`. It has no
+  `--updated-at` flag [build-site.mjs:parseArgs].
+
+Arguments are rejected in these cases:
+
+- `check-versions.mjs` throws `Unknown argument` for an unrecognized argument [check-versions.mjs:parseArgs].
+- `build-catalog.mjs` and `build-site.mjs` throw `Unknown argument` for an unrecognized argument
+  [build-catalog.mjs:parseArgs] [build-site.mjs:parseArgs].
+- `package-plugin.mjs` throws `Unknown option` for an unrecognized option and `Unexpected positional argument` for a
+  second positional argument [package-plugin.mjs:parseArgs].
+
+### Output files
+
+- `package-plugin.mjs` writes `<out>/<name>-<version>.zip` and `<out>/<name>-<version>.zip.sha256`
+  [package-plugin.mjs:packagePlugin].
+- `build-catalog.mjs` writes `<out>/marketplace.json` and `<out>/updates.json` [build-catalog.mjs:buildCatalog].
+- `build-site.mjs` writes these files [build-site.mjs:buildSite] [build-site.mjs:enrichPlugin]:
+  - `<out>/index.html`
+  - `<out>/styles.css`, `<out>/app.js`, `<out>/favicon.svg`
+  - `<out>/assets/logos/<name>.svg`
+  - `<out>/assets/screenshots/<name>/<file>`
+
+### Exit codes
+
+Every CLI exits 0 on success and on `--help`, and exits 1 on any thrown error. `check-versions.mjs` also exits 1 when
+`ok` is false [check-versions.mjs:isMainModule] [package-plugin.mjs:isMainModule] [build-catalog.mjs:isMainModule]
+[build-site.mjs:isMainModule].
+
+## Invariants
+
+### Version consistency (`check-versions.mjs`)
+
+- Each `plugins/<dir>/plugin.json` must parse to an object with `name === <dir>` and a `version` that matches
+  `SEMVER_REGEX` (`/^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/`) [check-versions.mjs:checkVersions].
+- The top `## X.Y.Z` or `## [X.Y.Z]` heading of `CHANGELOG.md` must equal that version. Headings inside code fences are
+  ignored [check-versions.mjs:extractTopChangelogVersion].
+- The root `README.md` table row for each plugin must contain exactly `` `<version>` ``, and every row must name an
+  existing `plugins/<name>` directory [check-versions.mjs:parseReadmePluginVersions]
+  [check-versions.mjs:checkVersions].
+- Hardcoded version literals must equal `plugin.json`. The check covers `SERVER_VERSION`, `MCP_APP_VERSION` and
+  `APP_VERSION` constants, `appInfo`/`clientInfo`/`serverInfo` objects, and `new App({ version })`. It scans only
+  these plugin-relative files, if they exist: `server/mcp.ts`, `mcp/server.mjs`, `ui/src/components/App.tsx`,
+  `mcp/ui-bridge-entry.mjs`, `ui/health-card/main.js`, `server/session-manager.ts`
+  [check-versions.mjs:SOURCE_FILES_TO_SCAN] [check-versions.mjs:findHardcodedVersionLiterals].
+- `package.json` versions are never checked [check-versions.mjs:checkVersions].
+
+### Packaging (`package-plugin.mjs`)
+
+- `pluginName` must match `/^[a-z0-9][a-z0-9-]*$/`, and `repo` must be an `owner/repo` slug. `plugin.json` must exist
+  with a matching `name` and a SemVer `version`. The tag defaults to `<name>-v<version>`
+  [package-plugin.mjs:packagePlugin].
+- **Excluded from release zips** [package-plugin.mjs:shouldExcludePluginPath]:
+  - Any path segment in `COMMON_EXCLUDED_DIRS` (`tests`, `node_modules`, `.git`, `.data`).
+  - Any file name in `COMMON_EXCLUDED_FILES` (`package.json`, `tsconfig.json`, `.DS_Store`, `EGM.md`), so every
+    `EGM.md` contract stays in the repository only.
+  - `assets/screenshots/**`, `*.test.*` and `*.tsbuildinfo`.
+  - For `claude-agent`, `gitlab`, or any plugin with `ui/vite.config.ts`: `ui/src/**` plus `REACT_UI_EXCLUDED_PATHS`
+    (`ui/app.html`, `ui/tsconfig.json`, `ui/vite.config.ts`).
+  - For `usage-monitor`: `ui/**` plus `USAGE_MONITOR_EXCLUDED_PATHS` (`scripts/check-syntax.mjs`,
+    `mcp/build-mcp-app.mjs`, `mcp/dashboard-entry.mjs`, `mcp/health-card-entry.mjs`, `mcp/ui-bridge-entry.mjs`).
+  - Every other file is shipped. That includes Markdown files such as `README.md` and `CHANGELOG.md`.
+- Packaging refuses a symlink inside a non-excluded plugin path [package-plugin.mjs:collectRuntimeFiles].
+- Zips are reproducible: staged files get the mtime `DETERMINISTIC_MTIME` (`2026-01-01T00:00:00.000Z`) and a sorted
+  file list, and `zip -X` runs with `TZ=UTC` [package-plugin.mjs:DETERMINISTIC_MTIME]
+  [package-plugin.mjs:packagePlugin].
+- In the packaged root `README.md` only, the links `./assets/screenshots/<x>` and `assets/screenshots/<x>` are
+  rewritten to raw GitHub content URLs pinned to `<tag>/plugins/<name>/` [package-plugin.mjs:rewriteReadmeScreenshotLinks].
+- The `.sha256` file has the `sha256sum` format: `<hex>  <zip basename>` [package-plugin.mjs:packagePlugin].
+
+### Catalog (`build-catalog.mjs`)
+
+- Pass exactly one of `--input` or `--artifacts-dir`. `--out-dir` is required, and `repo` must be an `owner/repo` slug
+  [build-catalog.mjs:buildCatalog].
+- **`--artifacts-dir` mode.** Artifact names must match `ZIP_ARTIFACT_REGEX` (`<name>-<semver>.zip`), and each zip
+  needs a sibling `.sha256` file. That file is parsed with an inline `/^([0-9a-f]{64})(?:\s|$)/i` match (not
+  `SHA256_HEX_REGEX`) and the hash is lower-cased. The tag is generated as `<name>-v<version>`, and the URLs as
+  `https://github.com/<repo>/releases/download/<tag>/<zip>` and `https://github.com/<repo>/releases/tag/<tag>`
+  [build-catalog.mjs:ZIP_ARTIFACT_REGEX] [build-catalog.mjs:loadArtifactsEntries].
+- **`--input` mode.** The file must be a JSON array of objects, each with non-empty string `name`, `version`, `tag`,
+  `downloadUrl`, `releaseUrl` and `sha256`. Only `sha256` is validated, against `SHA256_HEX_REGEX`; `name` and
+  `version` are not checked [build-catalog.mjs:loadReleaseJsonEntries] [build-catalog.mjs:SHA256_HEX_REGEX].
+- Only `--artifacts-dir` mode keeps just the highest version per plugin name (by `compareSemver`). `--input` entries are
+  not de-duplicated: a repeated name produces two `marketplace.json` entries, and the last one wins in `updates.json`.
+  Entries are sorted by name in code-unit order [build-catalog.mjs:compareSemver] [build-catalog.mjs:buildCatalog].
+- Every entry needs a non-empty `description` in `plugins/<name>/plugin.json` [build-catalog.mjs:buildCatalog].
+- Release notes come from the matching `CHANGELOG.md` section, converted to plain text and cut at
+  `MAX_RELEASE_NOTES_CHARS = 1000` with an ellipsis [build-catalog.mjs:extractReleaseNotes]
+  [build-catalog.mjs:truncateSafeText].
+- When no `##` heading matches the version, `extractReleaseNotes` silently uses the top section. A missing
+  `CHANGELOG.md` gives `''` [build-catalog.mjs:extractReleaseNotes] [build-catalog.mjs:buildCatalog].
+- `updates.json` has the shape `{ schemaVersion: 1, updatedAt, repository, plugins: { <name>: { version, tag,
+  releaseUrl, downloadUrl, sha256, releaseNotes } } }`. `marketplace.json` has the shape `{ name, owner, plugins:
+  [{ name, version, description, source: { url, sha256 } }] }` [build-catalog.mjs:buildCatalog].
+
+### Site (`build-site.mjs`)
+
+- **Catalog input.** Without `--local`, `marketplace.json` and `updates.json` must already exist in `--out-dir` (run
+  `build-catalog.mjs` first). With `--local`, synthetic data is built from `plugins/*/plugin.json` with
+  `sha256: 'local-preview'` [build-site.mjs:buildSite] [build-site.mjs:buildLocalCatalogData].
+- **Site assets.** `styles.css`, `app.js` and `favicon.svg` must exist in `--site-dir` (default `<root>/site`), or the
+  build throws `Missing site asset`. No other `site/` file is copied [build-site.mjs:buildSite].
+- **Plugin order.** The page orders plugins by `SHOWCASE_ORDER` (`usage-monitor`, `gitlab`, `claude-agent`,
+  `sonarqube`), then by name. `CURATED_EDITORIAL` overrides copy for those four plugins
+  [build-site.mjs:sortPluginsForShowcase] [build-site.mjs:enrichPlugin].
+- **Escaping.** Every interpolated value, including the `data-gallery` JSON, passes through `escapeHtml`. URL schemes
+  are not checked [build-site.mjs:escapeHtml] [build-site.mjs:renderShotFigure].
+- **Screenshots.** Screenshots come only from README images under `assets/screenshots/`: one match per line,
+  de-duplicated. The caption is the first non-blank line within the next 3 lines, used only if that line is italic;
+  any other line ends the search with no caption. Without a caption, the rendered caption falls back to the alt text.
+  Missing files are skipped. The captured file name is not checked for `..` segments
+  [build-site.mjs:extractScreenshotsFromReadme] [build-site.mjs:enrichPlugin].
+- **PNG dimensions.** These are emitted only when the file passes the `PNG_SIGNATURE`/`IHDR` check
+  [build-site.mjs:readPngDimensions].
+- **DOM contract.** The rendered HTML provides the DOM hooks that `../site/app.js` needs [build-site.mjs:renderCopyBlock]
+  [build-site.mjs:renderShotFigure] [build-site.mjs:renderHtmlDocument]:
+  - `#theme-toggle` and `meta[name="color-scheme"]`.
+  - `button.copy-button[command="--copy"][commandfor]` with a sibling `.copy-tip`.
+  - `[data-tabs]`/`[data-tab-panels]` with the `tab`/`tabpanel` roles.
+  - `.shot-trigger[data-gallery][data-gallery-index]`.
+  - `dialog#screenshot-dialog[closedby="any"]` with the `lightbox-*` ids.
+
+## Side Effects
+
+- **`check-versions.mjs`** reads files only: `README.md`, `plugins/*/plugin.json`, `CHANGELOG.md` and the scanned
+  source files. It writes the failure list to stderr [check-versions.mjs:checkVersions]
+  [check-versions.mjs:isMainModule].
+- **`package-plugin.mjs`**:
+  - Creates a staging directory with `mkdtempSync(<os tmpdir>/pkg-<name>-)` and always removes it in `finally`
+    [package-plugin.mjs:packagePlugin].
+  - Copies files, sets their mode and times, deletes any existing zip at the target path, and spawns
+    `zip -rX -q <zip> -@` with `TZ=UTC` [package-plugin.mjs:packagePlugin].
+  - Reads the finished zip back to hash it, then writes the `.sha256` file [package-plugin.mjs:packagePlugin].
+  - With `--json`, prints the result JSON to stdout [package-plugin.mjs:isMainModule].
+- **`build-catalog.mjs`** reads either the `--input` JSON or the artifacts directory (each `.zip` plus its `.sha256`),
+  and `plugins/<name>/plugin.json` and `CHANGELOG.md`. It creates `--out-dir` and overwrites both JSON files. Unless
+  `updatedAt` is passed, `updatedAt` is the current time [build-catalog.mjs:buildCatalog]
+  [build-catalog.mjs:loadArtifactsEntries].
+- **`build-site.mjs`**:
+  - Creates `--out-dir` and its `assets/logos` and `assets/screenshots/<name>` folders. It never cleans them
+    [build-site.mjs:buildSite] [build-site.mjs:enrichPlugin].
+  - Reads `plugin.json`, `mcp_config.json` (for the `variables` names) and `README.md`, then copies the logos and
+    screenshots, overwriting existing copies [build-site.mjs:enrichPlugin].
+  - With `--local`, writes `marketplace.json` and `updates.json` only when they are absent [build-site.mjs:buildSite].
+  - Copies the `site/` assets and writes `index.html` [build-site.mjs:buildSite].
+  - The generated page loads Google Fonts from an external host [build-site.mjs:renderHtmlDocument].
+
+## Verification
+
+- Run: `pnpm test:scripts`
+- Run: `pnpm check:versions`
+- Smoke run (outputs go outside the repository):
+  - `node scripts/package-plugin.mjs <name> --out-dir /tmp/pkg-check --json`
+  - `node scripts/build-catalog.mjs --artifacts-dir /tmp/pkg-check --out-dir /tmp/catalog-check`
