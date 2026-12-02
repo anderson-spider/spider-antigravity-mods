@@ -4,10 +4,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import {
-  discoverAntigravityLsEndpoint,
-  getLocalHubPorts,
-} from '../backend/ls-discovery.mjs';
+import { discoverAntigravityLsEndpoint } from '../backend/ls-discovery.mjs';
 import { setLoopbackHttpsRequester } from '../backend/ls-discovery.mjs';
 import { backendHarness } from './backend-harness.mjs';
 
@@ -89,17 +86,6 @@ test('discoverAntigravityLsEndpoint prioritizes parent PID across hub_*.json and
   assert.equal(found?.pid, 2002);
   assert.equal(found?.csrfToken, 'parent-ls-token');
   assert.deepEqual(visitedPorts, ['39729']);
-
-  const ports = getLocalHubPorts({
-    daemonDirs: [daemonDir],
-    isPidAliveFn: (pid) => pid === 1001 || pid === 2002,
-    force: true,
-  });
-  assert.equal(ports.httpPorts.has(58331), true);
-  assert.equal(ports.httpPorts.has(39729), true);
-  assert.equal(ports.httpsPorts.has(36123), true);
-  assert.equal(ports.httpPorts.has(41000), false);
-  assert.equal(ports.csrfTokens.has('parent-ls-token'), true);
 });
 
 test('discoverAntigravityLsEndpoint and callLsRpc support self-signed loopback HTTPS when only httpsPort is available', async (t) => {
@@ -162,13 +148,11 @@ test('discoverAntigravityLsEndpoint and callLsRpc support self-signed loopback H
     };
     return req;
   });
-  const remoteEp = h.registerRemoteEndpoint({
-    origin: 'https://127.0.0.1:36123',
-    baseUrl: 'https://127.0.0.1:36123',
-    csrfToken: 'https-only-token',
-  });
-  const rpcRes = await h.callLsRpc('RetrieveUserQuotaSummary', { forceRefresh: true }, 2000, remoteEp);
+  h.setLsRuntimeEndpoint('https://127.0.0.1:36123', 'https-only-token');
+  const rpcRes = await h.callLsRpc('RetrieveUserQuotaSummary', { forceRefresh: true }, 2000);
   assert.deepEqual(structuredClone(rpcRes), { response: { groups: [] } });
   assert.equal(rpcRequests.length, 1);
+  assert.equal(rpcRequests[0].port, 36123);
   assert.equal(rpcRequests[0].rejectUnauthorized, false);
+  assert.equal(rpcRequests[0].headers['x-codeium-csrf-token'], 'https-only-token');
 });

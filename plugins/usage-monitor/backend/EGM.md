@@ -20,20 +20,17 @@ line. It does the following:
 `../shared/api-protocol.mjs`. `../mcp/main.mjs` and `../cli/statusline.mjs`
 consume it.
 
-Remote (SSH) endpoint support is not wired. `endpoint-registry.mjs` and the
-remote branches in `ls-rpc.mjs` exist, but no production module calls
-`registerRemoteEndpoint` or `setRemoteWindowRpcInvoker`; only tests do. The
-`window-bridge.mjs` that code comments refer to does not exist. Every valid
-`remote:` endpointId therefore returns 503, and the remote Tier-1/Tier-2 calls,
-remote caches, and pruning described below never run in production.
+Only the local Language Server is supported. SSH hosts work when the MCP
+server itself runs on the remote host and discovers its `ls_*.json` daemon
+files.
 
 | File | Role |
 | --- | --- |
 | `config.mjs` | Path, env, and LS endpoint resolution; JSON load/save; shared memos; local trajectory store |
+| `atomic-file.mjs` | Atomic text file replacement (temp sibling, then rename) used by `saveJson` |
 | `runtime-env.mjs` | Test-runtime switch |
 | `ls-discovery.mjs` | Local LS/Hub discovery (daemon files, OS processes) and loopback HTTPS POST |
-| `ls-rpc.mjs` | LS RPC client (local and remote tiers), model catalog, official quota summary |
-| `endpoint-registry.mjs` | Remote endpoint registry with per-endpoint stores and quota caches (not wired in production) |
+| `ls-rpc.mjs` | Local LS RPC client, model catalog, official quota summary |
 | `sqlite-client.mjs`, `proto-wire.mjs`, `cli-sqlite-reader.mjs` | Read-only `node:sqlite` access, protobuf wire decoding, summary and trajectory readers |
 | `local-scanner.mjs` | Conversation enumeration and incremental trajectory sync |
 | `trajectory-metrics.mjs` | Pure step extraction: speed, TTFT, context breakdown, anomalies, live activity, swarm metadata |
@@ -48,36 +45,34 @@ remote caches, and pruning described below never run in production.
 ## Interface
 
 ### `api-actions.mjs`
-- `dispatchBridgeApiRequest(pathname, method, data, opts?)`: looks up `` `${METHOD}:${path}` `` in `BRIDGE_API_ROUTE_DEFS` and returns `{ status, contentType, headers?, body }`. Unmatched routes get 404 `{error:'Not found'}`. Endpoint errors get 400 `{error:'Invalid endpointId'}` or 503 `{error:'Remote endpoint initializing', retryable:true}`. [api-actions.mjs:dispatchBridgeApiRequest] [api-actions.mjs:BRIDGE_ROUTE_LOOKUP] [api-actions.mjs:buildEndpointErrorResponse]
-- `executeTelemetryAction(data, opts)`: GET /api/telemetry. Returns 200 JSON with `Cache-Control: no-store`, plus an optional display-step projection (`stepRevision`/`stepsUnchanged`). [api-actions.mjs:executeTelemetryAction]
-- `executeSessionHealthAction(data, opts)`: GET /api/session-health. Returns `{ generatedAtMs, conversation, context, sessionHealth, mainSessionHealth? }`. [api-actions.mjs:executeSessionHealthAction]
+- `dispatchBridgeApiRequest(pathname, method, data)`: looks up `` `${METHOD}:${path}` `` in `BRIDGE_API_ROUTE_DEFS` and returns `{ status, contentType, headers?, body }`. Unmatched routes get 404 `{error:'Not found'}`. [api-actions.mjs:dispatchBridgeApiRequest] [api-actions.mjs:BRIDGE_ROUTE_LOOKUP]
+- `executeTelemetryAction(data)`: GET /api/telemetry. Returns 200 JSON with `Cache-Control: no-store`, plus an optional display-step projection (`stepRevision`/`stepsUnchanged`). [api-actions.mjs:executeTelemetryAction]
+- `executeSessionHealthAction(data)`: GET /api/session-health. Returns `{ generatedAtMs, conversation, context, sessionHealth, mainSessionHealth? }`. [api-actions.mjs:executeSessionHealthAction]
 - `executeSettingsAction(data)` / `executeResetSettingsAction()`: POST /api/settings and /api/settings/reset. Return 200 with the persisted settings, or 500 when the write fails. The returned objects also carry `ok` and, on success, `updated` (the settings object). [api-actions.mjs:executeSettingsAction] [api-actions.mjs:executeResetSettingsAction]
-- `executeRebuildCacheAction(data, opts)`: POST /api/cache/rebuild. Returns `{ ok, endpointId, clearedAt }` or 500. [api-actions.mjs:executeRebuildCacheAction]
+- `executeRebuildCacheAction()`: POST /api/cache/rebuild. Returns `{ ok, clearedAt }` or 500. [api-actions.mjs:executeRebuildCacheAction]
 
 ### `config.mjs`
 - Path constants: `PLUGIN_ROOT`, `HERE`, `PLUGIN_MANIFEST_FILE`, `LOCAL_CATALOG_FILE`, `DATA_DIR`, `SETTINGS_FILE` (`settings.json`), `CACHE_FILE` (`trajectory_usage_cache.json`), `CLI_STATUS_SNAPSHOT_FILE` (`cli-status-snapshot.json`). [config.mjs:DATA_DIR] [config.mjs:CLI_STATUS_SNAPSHOT_FILE]
 - Product directories: `PRODUCT_DATA_ROOTS`, `CONVERSATION_DIRS`, `BRAIN_DIRS`, `ANNOTATION_DIRS`, `DAEMON_DIRS`, `CONVERSATIONS_DIR`, `BRAIN_DIR`, `DEEP_STATS_CACHE_CANDIDATES`. [config.mjs:PRODUCT_DATA_ROOTS] [config.mjs:DEEP_STATS_CACHE_CANDIDATES]
 - LS endpoint: `LS_ADDR`, `LS_BASE_URL`, `CSRF_TOKEN`, the mutable `lsRuntimeEndpoint` `{addr, baseUrl, csrfToken, isDynamic}`, and `setLsRuntimeEndpoint(addr, token, {isDynamic})`. [config.mjs:lsRuntimeEndpoint] [config.mjs:setLsRuntimeEndpoint]
-- Helpers: `CACHE_SCHEMA_VERSION` (`'v10-model-identity'`), `isPlainObject`, `loadJson(path, fallback)`, `saveJson(path, data) -> boolean`, `loadSettings()`, `roundMetric`, `computeRuntimeCodeVersion()`. [config.mjs:CACHE_SCHEMA_VERSION] [config.mjs:saveJson] [config.mjs:loadSettings]
+- Helpers: `CACHE_SCHEMA_VERSION` (`'v10-model-identity'`), `isPlainObject`, `loadJson(path, fallback)`, `saveJson(path, data) -> boolean` (atomic for every file; logs and returns false on failure), `loadSettings()`, `roundMetric`, `computeRuntimeCodeVersion()`. [config.mjs:CACHE_SCHEMA_VERSION] [config.mjs:saveJson] [config.mjs:loadSettings]
 - Shared state: `localTrajectoryStore`, its re-exported methods (`getCachedTrajectory`, `listCachedTrajectoryEntries`, `setCachedTrajectory`, `removeCachedTrajectory`, `hasPendingTrajectoryCacheSave`, `persistTrajectoryCacheIfNeeded`, `flushTrajectoryCacheNow`), `externalDeepStatsMemo`, `localSummaryMemo`, `inFlightRequests`, `quotaSummaryCache`, `cloudSyncState`, and `clearRuntimeCaches() -> boolean`. [config.mjs:localTrajectoryStore] [config.mjs:clearRuntimeCaches]
+
+### `atomic-file.mjs`
+- `writeFileAtomicSync(filePath, text)`: writes UTF-8 `text` to a unique `<filePath>.<uuid>.tmp` sibling (opened `wx`) and renames it over `filePath`. On failure it removes the temp file and rethrows. The target directory must already exist. [atomic-file.mjs:writeFileAtomicSync]
 
 ### `runtime-env.mjs`
 - `runtimeEnv` `{isTestMode}`, `isTestRuntime()`, `configureRuntimeEnv({isTestMode})`. [runtime-env.mjs:runtimeEnv] [runtime-env.mjs:isTestRuntime] [runtime-env.mjs:configureRuntimeEnv]
 
 ### `ls-discovery.mjs`
 - `discoverAntigravityLsEndpoint(options)` resolves to `{addr, baseUrl, csrfToken, pid}` or null. `ensureLsEndpointDiscovered({force, respectCooldown, ancestorPids})` resolves to a boolean. [ls-discovery.mjs:discoverAntigravityLsEndpoint] [ls-discovery.mjs:ensureLsEndpointDiscovered]
-- `getLocalHubPorts({daemonDirs, isPidAliveFn, force})` returns `{allPorts, httpPorts, httpsPorts, csrfTokens}`, cached for 4 s unless `force` is set. Only tests call it. [ls-discovery.mjs:getLocalHubPorts] [ls-discovery.mjs:LOCAL_HUB_PORTS_TTL_MS]
 - `isStrictLoopbackUrl`, `postLoopbackHttpsJson(url, csrfToken, body, timeoutMs)`, `setLoopbackHttpsRequester`. [ls-discovery.mjs:postLoopbackHttpsJson]
 - Parsers: `parseLsArgsFromCommandLine`, `parseLinuxProcNetTcpPorts`, `parseSsListeningPorts`. [ls-discovery.mjs:parseLsArgsFromCommandLine]
 
 ### `ls-rpc.mjs`
-- `callLsRpc(method, body = {}, timeoutMs = 5000, endpoint = null)` resolves to the parsed JSON response. [ls-rpc.mjs:callLsRpc]
-- `getOfficialQuotaSummary(forceRefresh, accountName, endpoint)` returns `{data, fetchedAtMs, isStale, refreshFailed, error, fromCache}`. After each `RetrieveUserQuotaSummary` call it also calls `GetUserStatus` (2500 ms). It returns `{}` instead when that account does not match `accountName` or the account generation changed during the call. [ls-rpc.mjs:getOfficialQuotaSummary]
-- `getContextModelCatalog(endpoint)` returns a cached promise of the `GetAvailableModels` models. The cache lasts 30 s per base URL and token, and the RPC times out after 1500 ms locally or 2500 ms remotely. `setLoopbackHttpsRequester` is re-exported. [ls-rpc.mjs:getContextModelCatalog]
-
-### `endpoint-registry.mjs`
-- `normalizeEndpointId`, `buildRemoteEndpointIdentity`, `registerRemoteEndpoint`, `getRegisteredRemoteEndpoint`, `resolveEndpointContext` (`{ok:true, isRemote, id, label, endpoint}` or `{ok:false, status:400|503, retryable, error}`), `getEndpointCacheStore`, `getEndpointQuotaCache`, `clearRemoteEndpointCaches`, `getRemoteEndpointTargetWsUrls`, `markRemoteEndpointPreferTier2`, `shouldRemoteEndpointPreferTier2`, `trackEndpointRequestStart` / `trackEndpointRequestEnd`, `pruneStaleRemoteEndpoints`, `listRegisteredRemoteEndpoints`, `clearRemoteEndpointRegistry`, `setRemoteWindowRpcInvoker` / `getRemoteWindowRpcInvoker`. [endpoint-registry.mjs:resolveEndpointContext] [endpoint-registry.mjs:getEndpointCacheStore]
-- No production module calls `registerRemoteEndpoint`, `setRemoteWindowRpcInvoker`, `pruneStaleRemoteEndpoints`, `getRemoteEndpointTargetWsUrls`, or `listRegisteredRemoteEndpoints`; only tests do. The registry therefore stays empty, and `resolveEndpointContext` returns the 503 result for every valid `remote:` ID. [endpoint-registry.mjs:registerRemoteEndpoint] [endpoint-registry.mjs:resolveEndpointContext]
+- `callLsRpc(method, body = {}, timeoutMs = 5000)` resolves to the parsed JSON response from the local LS. [ls-rpc.mjs:callLsRpc]
+- `getOfficialQuotaSummary(forceRefresh, accountName)` returns `{data, fetchedAtMs, isStale, refreshFailed, error, fromCache}`. After each `RetrieveUserQuotaSummary` call it also calls `GetUserStatus` (2500 ms). It returns `{}` instead when that account does not match `accountName` or the account generation changed during the call. [ls-rpc.mjs:getOfficialQuotaSummary]
+- `getContextModelCatalog()` returns a cached promise of the `GetAvailableModels` models. The cache lasts 30 s per base URL and token, and the RPC times out after 1500 ms. No module calls it. `setLoopbackHttpsRequester` is re-exported. [ls-rpc.mjs:getContextModelCatalog]
 
 ### `sqlite-client.mjs`, `proto-wire.mjs`, `cli-sqlite-reader.mjs`
 - `sqlite-client.mjs`: `SQLITE_IN_CHUNK_SIZE` (400), `getNodeSqliteDatabaseSync()`, `hasBuiltinNodeSqlite()`, `computeSqliteWalSig(dbPath) -> {exists, mtimeMs, sig}`, `isSqliteBusyError`, `withReadOnlySqliteDb(dbPath, queryFn)`, `normalizeSqliteIsoTime`. [sqlite-client.mjs:withReadOnlySqliteDb] [sqlite-client.mjs:computeSqliteWalSig]
@@ -92,8 +87,8 @@ remote caches, and pruning described below never run in production.
   [cli-sqlite-reader.mjs:readLocalSummarySnapshot] [cli-sqlite-reader.mjs:readLocalSqliteTrajectory]
 
 ### `local-scanner.mjs`
-- `enumerateAndSyncConversations({summariesObj, sideQuestionParents, currentAccountName, requestedConvId, forceRefresh, endpoint})` resolves to `{conversations, activeConvSummary, activeCascadeId}`. The conversations are root conversations with nested `subagents`, `liveActivity`, and grouping aggregates. [local-scanner.mjs:enumerateAndSyncConversations]
-- `loadExternalDeepStatsCache() -> Map`, `readSwarmManifestForCascade(cascadeId)`, `clearScannerRuntimeMemos(endpointId?)`. [local-scanner.mjs:loadExternalDeepStatsCache] [local-scanner.mjs:readSwarmManifestForCascade] [local-scanner.mjs:clearScannerRuntimeMemos]
+- `enumerateAndSyncConversations({summariesObj, sideQuestionParents, currentAccountName, requestedConvId, forceRefresh})` resolves to `{conversations, activeConvSummary, activeCascadeId}`. The conversations are root conversations with nested `subagents`, `liveActivity`, and grouping aggregates. [local-scanner.mjs:enumerateAndSyncConversations]
+- `loadExternalDeepStatsCache() -> Map`, `readSwarmManifestForCascade(cascadeId)`, `clearScannerRuntimeMemos()`. [local-scanner.mjs:loadExternalDeepStatsCache] [local-scanner.mjs:readSwarmManifestForCascade] [local-scanner.mjs:clearScannerRuntimeMemos]
 
 ### `trajectory-metrics.mjs`
 - Versions and thresholds: `MEASUREMENT_VERSION` (4), `MODEL_IDENTITY_VERSION` (1), `MIN_SPEED_DURATION_SECONDS` (0.5), `MIN_MEAN_OUTPUT_TOKENS` (50). [trajectory-metrics.mjs:MEASUREMENT_VERSION] [trajectory-metrics.mjs:MODEL_IDENTITY_VERSION]
@@ -121,12 +116,12 @@ remote caches, and pruning described below never run in production.
 - `analyzeSessionHealth(steps)` returns `{status, evaluatedSteps, cacheHitPct, cacheMissAttribution, timing, hygiene, findings, stepDiagnosticsByIndex}`. The module also exports `stripStepDiagnostics(health)` and `mergeAgentSessionHealths(list)`. [session-health.mjs:analyzeSessionHealth] [session-health.mjs:mergeAgentSessionHealths]
 
 ### `usage-aggregator.mjs`
-- `aggregateMultiWindowUsage`, `aggregateSelectedWindowUsage`, `aggregateSessionUsageForFamily`, `aggregateConsumptionPresetBundle`, `buildScopedModelBreakdown`, `clearUsageAggregatorMemo(endpointId?)`, `getNextMondayResetIso`, `CONSUMPTION_PRESET_RANGE_KEYS` (`cycle`, `today`, `24h`, `7d`, `14d`, `30d`, `all`). [usage-aggregator.mjs:aggregateMultiWindowUsage] [usage-aggregator.mjs:CONSUMPTION_PRESET_RANGE_KEYS]
+- `aggregateMultiWindowUsage`, `aggregateSelectedWindowUsage`, `aggregateSessionUsageForFamily`, `aggregateConsumptionPresetBundle`, `buildScopedModelBreakdown`, `clearUsageAggregatorMemo()`, `getNextMondayResetIso`, `CONSUMPTION_PRESET_RANGE_KEYS` (`cycle`, `today`, `24h`, `7d`, `14d`, `30d`, `all`). [usage-aggregator.mjs:aggregateMultiWindowUsage] [usage-aggregator.mjs:CONSUMPTION_PRESET_RANGE_KEYS]
 
 ### `telemetry-builder.mjs`
 - `buildTelemetryPayload(requestedConvId, forceQuotaRefresh, filterOpts)`: the deduplicated entry point. With `filterOpts.scope` set to `conversation`, `consumption`, or `consumption-presets`, it tries a snapshot fast path first. [telemetry-builder.mjs:buildTelemetryPayload]
-- `buildTelemetryPayloadInternal(...)`: the full build. Its payload keys are `timestamp`, `hostPlatform`, `endpoint`, `uiBundleVersion`, `settings`, `cloudStatus`, `account`, `runningConversations`, `conversations`, `activeConversation`, `consumption`, `quotas`, and `modelBreakdown`. [telemetry-builder.mjs:buildTelemetryPayloadInternal]
-- `buildCliStatusSnapshot(payload, updatedAtMs)`, `buildAgentUnitTelemetry({...})`, `clearTelemetryBuilderMemo(endpointId?)`. [telemetry-builder.mjs:buildCliStatusSnapshot] [telemetry-builder.mjs:buildAgentUnitTelemetry] [telemetry-builder.mjs:clearTelemetryBuilderMemo]
+- `buildTelemetryPayloadInternal(...)`: the full build. Its payload keys are `timestamp`, `hostPlatform`, `uiBundleVersion`, `settings`, `cloudStatus`, `account`, `runningConversations`, `conversations`, `activeConversation`, `consumption`, `quotas`, and `modelBreakdown`. [telemetry-builder.mjs:buildTelemetryPayloadInternal]
+- `buildCliStatusSnapshot(payload, updatedAtMs)`, `buildAgentUnitTelemetry({...})`, `clearTelemetryBuilderMemo()`. [telemetry-builder.mjs:buildCliStatusSnapshot] [telemetry-builder.mjs:buildAgentUnitTelemetry] [telemetry-builder.mjs:clearTelemetryBuilderMemo]
 
 ## Invariants
 
@@ -142,7 +137,7 @@ remote caches, and pruning described below never run in production.
   7. the CLI panel directory, if `<gemini>/antigravity-cli` exists
   8. `<PLUGIN_ROOT>/.data`
 
-  [config.mjs:resolveDefaultDataDir]
+  Steps 4 and 5 come before `USAGE_MONITOR_PLUGIN_DATA` on purpose. The CLI `statusLine` process is started by `agy` outside `mcp_config.json`, never receives `${PLUGIN_DATA}`, and reads the `settings.json` and `cli-status-snapshot.json` that the MCP server writes, so both processes must derive the same directory from paths alone. [config.mjs:resolveDefaultDataDir] [../cli/statusline.mjs:loadFreshestCliStatusSnapshot]
 - `PRODUCT_DATA_ROOTS` starts with an optional custom root from `USAGE_MONITOR_APP_DATA_DIR` or `ANTIGRAVITY_APP_DATA_DIR`, followed by `<gemini>/antigravity`, `antigravity-cli`, `antigravity-ide`, and `antigravity-idea`. Duplicates are removed (case-insensitively on win32). A custom value with no path separator and no drive prefix is joined under the Gemini base directory. [config.mjs:resolveProductDataRoots] [config.mjs:dedupeDirCandidates]
 - Bump `CACHE_SCHEMA_VERSION` when the cached trajectory shape changes. Every cache signature starts with it, so a bump forces a refetch. [config.mjs:CACHE_SCHEMA_VERSION] [local-scanner.mjs:enumerateAndSyncConversations]
 - Bump `MEASUREMENT_VERSION` when the timing or sample-filter algorithm changes. Bump `MODEL_IDENTITY_VERSION` when the model-attribution rules change. `normalizeCachedStep` resets derived speed fields (`speedReason: 'legacy_cache'`) and unverified model keys on a version mismatch. [trajectory-metrics.mjs:MEASUREMENT_VERSION] [trajectory-metrics.mjs:normalizeCachedStep]
@@ -153,11 +148,8 @@ remote caches, and pruning described below never run in production.
 - Every RPC is an HTTP POST of JSON to `${baseUrl}/exa.language_server_pb.LanguageServerService/<method>`. The CSRF token goes in the `x-codeium-csrf-token` header: `ls-rpc.mjs` always sends the header, while the loopback HTTPS helper sends it only when the token is non-empty. [ls-rpc.mjs:postLsRpcOnce] [ls-discovery.mjs:postLoopbackHttpsJson]
 - `postLoopbackHttpsJson` refuses any URL that is not `https:` on `127.0.0.1`, `localhost`, or `::1`. On that path only, it sets `rejectUnauthorized: false`, caps the response at 32 MiB, and enforces `timeoutMs`. [ls-discovery.mjs:isStrictLoopbackUrl] [ls-discovery.mjs:LOOPBACK_HTTPS_MAX_RESPONSE_BYTES]
 - When no requester is set and `node:https` cannot be loaded, `postLoopbackHttpsJson` falls back to global `fetch`, which drops the 32 MiB cap and `rejectUnauthorized: false`. [ls-discovery.mjs:postLoopbackHttpsJson]
-- The next two rules apply only to registered remote endpoints, which production code never creates (see Overview).
-- Remote endpoints may call only `GetUserStatus`, `GetAvailableModels`, `GetAllCascadeTrajectories`, `GetCascadeTrajectory`, and `RetrieveUserQuotaSummary`. [ls-rpc.mjs:REMOTE_ALLOWED_LS_METHODS]
-- A remote call first tries Tier 1 (direct loopback with a CSRF token). On status 0, 401, 403, a 404 (except for `GetCascadeTrajectory`), or a transport error, it marks the endpoint to prefer Tier 2 (the registered window invoker) for 60 s. [ls-rpc.mjs:callRemoteEndpointLsRpc] [endpoint-registry.mjs:markRemoteEndpointPreferTier2]
-- A local `callLsRpc` retries once after forced rediscovery on a network error or 401/403, but only outside test runtime and only if the address or token changed. [ls-rpc.mjs:callLsRpc]
-- The quota summary is cached per endpoint and account for 60 s, with a 5 s retry cooldown after a failure. A change of account bumps `accountGeneration` and discards results that were already in flight. [ls-rpc.mjs:QUOTA_CACHE_TTL_MS] [ls-rpc.mjs:QUOTA_RETRY_COOLDOWN_MS] [ls-rpc.mjs:getOfficialQuotaSummary]
+- `callLsRpc` retries once after forced rediscovery on a network error or 401/403, but only outside test runtime and only if the address or token changed. [ls-rpc.mjs:callLsRpc]
+- The quota summary is cached per account for 60 s, with a 5 s retry cooldown after a failure. A change of account bumps `accountGeneration` and discards results that were already in flight. [ls-rpc.mjs:QUOTA_CACHE_TTL_MS] [ls-rpc.mjs:QUOTA_RETRY_COOLDOWN_MS] [ls-rpc.mjs:getOfficialQuotaSummary]
 - Discovery shares one in-flight promise and has a 4 s cooldown. It reads daemon files that match `/^(?:hub|ls)_.*\.json$/i` before process scans. A candidate is accepted only after a `GetUserStatus` handshake on `127.0.0.1:<port>` succeeds within 1500 ms. [ls-discovery.mjs:LS_DISC_COOLDOWN_MS] [ls-discovery.mjs:DAEMON_INFO_FILE_RE] [ls-discovery.mjs:probeLsCandidate]
 
 ### Local data readers
@@ -176,13 +168,12 @@ remote caches, and pruning described below never run in production.
 
   A partial RPC result (`numTotalSteps` greater than the steps returned) is rejected so that the cached usage is kept. [local-scanner.mjs:enumerateAndSyncConversations] [local-scanner.mjs:loadOfflineTranscriptConversation]
 - Sync limits:
-  - `MAX_CONCURRENT_RPC`: 4 locally, 2 for remote endpoints.
+  - `MAX_CONCURRENT_RPC`: 4.
   - `LEGACY_MIGRATION_BATCH_SIZE`: 8 per call.
   - `MAX_SUBAGENT_RECONCILE_DEPTH`: 4.
   - Failed-fetch cooldown: 60 s, or 15 s for running or requested conversations. Keys are `cascadeId::signature`.
 
   [local-scanner.mjs:MAX_CONCURRENT_RPC] [local-scanner.mjs:FAILED_RPC_COOLDOWN_MS] [local-scanner.mjs:ACTIVE_FAILED_RPC_COOLDOWN_MS]
-- Remote endpoints skip all local disk and SQLite reads and are tagged `appSource: 'ssh'`. [local-scanner.mjs:enumerateAndSyncConversations] [usage-aggregator.mjs:collectUsageEntriesToAggregate]
 - Conversation IDs are compared lowercased. Subagents and side questions are attached only under an existing root. A conversation counts as running only if its status is RUNNING and it is not parked on `swarm_wait`. [local-scanner.mjs:enumerateAndSyncConversations] [trajectory-metrics.mjs:isParkedOnSwarmWait]
 
 ### Caches and persistence
@@ -190,7 +181,7 @@ remote caches, and pruning described below never run in production.
 - While sessions are running, saves are throttled to one per `CACHE_RUNNING_SAVE_INTERVAL_MS` (30 s) through an unref'd timer. Otherwise the store saves immediately. `needsSave` is cleared only after a successful save. [trajectory-store.mjs:persistTrajectoryCacheIfNeeded] [trajectory-store.mjs:CACHE_RUNNING_SAVE_INTERVAL_MS]
 - On load, the cache is hydrated through `normalizeCachedStep` and `inferCompactionStepModels`. A migrated cache is marked dirty. [trajectory-store.mjs:hydrateTrajectoryCacheObject]
 - `clearRuntimeCaches` writes an empty cache first. If that write fails, it returns false and leaves the in-memory memos untouched. [config.mjs:clearRuntimeCaches] [trajectory-store.mjs:createTrajectoryCacheStore]
-- Remote endpoint IDs must match `^remote:[a-zA-Z0-9._:@-]{1,120}$`. Only registered endpoints with a stable host key persist a cache, at `<DATA_DIR>/remote_caches/ssh-<prefix>-<sha256 prefix>.json`. `pruneStaleRemoteEndpoints` drops idle endpoints after 60 s, but nothing calls it in production. [endpoint-registry.mjs:ENDPOINT_ID_REMOTE_RE] [endpoint-registry.mjs:buildRemoteCacheFilePath] [endpoint-registry.mjs:pruneStaleRemoteEndpoints]
+- Every other `saveJson` target (`settings.json`, `cli-status-snapshot.json`) is replaced atomically through `writeFileAtomicSync`, so the CLI `statusLine` never reads a truncated file. [config.mjs:saveJson] [atomic-file.mjs:writeFileAtomicSync]
 
 ### Metrics, pricing, and aggregation
 - Speed is `outputTokens / totalDurationSec`, measured end to end from `createdAt` to the finish time. A step is eligible only if it is complete, takes at least 0.5 s, has at least 50 output tokens, and is not a compaction step. [trajectory-metrics.mjs:extractModelSteps] [trajectory-metrics.mjs:speedMetric]
@@ -213,32 +204,32 @@ remote caches, and pruning described below never run in production.
   - Status is `degraded`, `warn`, or `healthy`, and findings are capped at 5.
 
   [session-health.mjs:analyzeSessionHealth] [session-health.mjs:MISS_REASON_PRIORITY] [session-health.mjs:pickTopMissReason] [session-health.mjs:finalizeHealthSummary]
-- The usage week starts Monday 00:00 local time. Quota billing time is `createdAtMs + min(duration, 600 s)`, capped at the current time. A compaction step with no duration settles at the earliest of now, the next step's `createdAt`, and `createdAt + 180 s`. Usage snapshots are memoized per endpoint (at most 8). [usage-aggregator.mjs:getStartOfCurrentWeekMs] [usage-aggregator.mjs:resolveStepQuotaBillingMs] [usage-aggregator.mjs:MAX_USAGE_SNAPSHOT_ENDPOINTS]
+- The usage week starts Monday 00:00 local time. Quota billing time is `createdAtMs + min(duration, 600 s)`, capped at the current time. A compaction step with no duration settles at the earliest of now, the next step's `createdAt`, and `createdAt + 180 s`. Only the last usage snapshot is memoized. [usage-aggregator.mjs:getStartOfCurrentWeekMs] [usage-aggregator.mjs:resolveStepQuotaBillingMs] [usage-aggregator.mjs:lastUsageSnapshot]
 
 ### Telemetry and API
-- Full builds are deduplicated in `inFlightRequests` under the key `<endpoint>::<convId|__auto__>::<force|normal>::<range>:<start>:<end>`. [telemetry-builder.mjs:buildTelemetryPayload] [config.mjs:inFlightRequests]
-- Consumption-presets cold path: when the `consumption-presets` fast path has no valid snapshot, a full build with `range: 'today'` runs first, deduplicated under `<endpoint>::<convId|__auto__>::presets-cold`, and the fast path is then retried. [telemetry-builder.mjs:buildTelemetryPayload]
-- The settings action strips `endpointId` from its input, always clears `inFlightRequests`, and calls `clearTelemetryBuilderMemo()` only when `weeklyLimitMode`, `weeklyTokenBudget`, or `weeklyCostBudget` changes. The reset action always clears both. [api-actions.mjs:executeSettingsAction] [api-actions.mjs:stripEndpointField] [api-actions.mjs:executeResetSettingsAction]
+- Full builds are deduplicated in `inFlightRequests` under the key `<convId|__auto__>::<force|normal>::<range>:<start>:<end>`. [telemetry-builder.mjs:buildTelemetryPayload] [config.mjs:inFlightRequests]
+- Consumption-presets cold path: when the `consumption-presets` fast path has no valid snapshot, a full build with `range: 'today'` runs first, deduplicated under `<convId|__auto__>::presets-cold`, and the fast path is then retried. [telemetry-builder.mjs:buildTelemetryPayload]
+- The settings action always clears `inFlightRequests`, and calls `clearTelemetryBuilderMemo()` only when `weeklyLimitMode`, `weeklyTokenBudget`, or `weeklyCostBudget` changes. The reset action always clears both. [api-actions.mjs:executeSettingsAction] [api-actions.mjs:executeResetSettingsAction]
 - Fast paths:
   - They run only when `forceQuotaRefresh` is false.
-  - They reuse the last completed snapshot (an LRU of 8 endpoints) only while the endpoint signature, catalog revision, phase epoch, and weekly-limit settings are unchanged.
+  - They reuse the last completed snapshot only while the LS address, catalog revision, phase epoch, and weekly-limit settings are unchanged.
   - They have no time-based TTL.
 
-  [telemetry-builder.mjs:resolveValidFastSnapshot] [telemetry-builder.mjs:MAX_TELEMETRY_SNAPSHOT_ENDPOINTS]
+  [telemetry-builder.mjs:resolveValidFastSnapshot] [telemetry-builder.mjs:lastCompletedTelemetrySnapshot]
 - `conversations` is capped at 30 entries (`MAX_RECENT_CONVERSATIONS`). The pool sort order is `Gemini`, `Argon`, `Carbon`, `Claude & GPT`. [telemetry-builder.mjs:MAX_RECENT_CONVERSATIONS] [telemetry-builder.mjs:POOL_PRIORITY_ORDER]
-- Routing matches the uppercased method and the exact path. `opts.endpointId` overrides `data.endpointId`. A conversation ID that contains `/`, `\`, or `..` is discarded. Telemetry `scope` is limited to `consumption`, `consumption-presets`, and `conversation`. [api-actions.mjs:dispatchBridgeApiRequest] [api-actions.mjs:resolveActionEndpoint] [api-actions.mjs:executeTelemetryAction]
+- Routing matches the uppercased method and the exact path. A conversation ID that contains `/`, `\`, or `..` is discarded. Telemetry `scope` is limited to `consumption`, `consumption-presets`, and `conversation`. [api-actions.mjs:dispatchBridgeApiRequest] [api-actions.mjs:executeTelemetryAction]
 
 ## Side Effects
 
 ### Environment variables
 - `config.mjs` reads these at module load: `ANTIGRAVITY_GEMINI_DIR`, `USAGE_MONITOR_DATA_DIR`, `ANTIGRAVITY_EXECUTABLE_DATA_DIR`, `USAGE_MONITOR_PLUGIN_DATA`, `USAGE_MONITOR_APP_DATA_DIR`, `ANTIGRAVITY_APP_DATA_DIR`, `ANTIGRAVITY_LS_ADDRESS`, `ANTIGRAVITY_CSRF_TOKEN`, `ANTIGRAVITY_SERVER_CSRF_TOKEN`. [config.mjs:resolveDefaultDataDir] [config.mjs:CSRF_TOKEN]
-- Other modules read `USAGE_MONITOR_RUNTIME_MODE` and `ANTIGRAVITY_LS_ADDRESS` (`runtime-env.mjs`), `USAGE_MONITOR_HOST_PPID` (discovery hint PIDs), and `ANTIGRAVITY_CONVERSATION_ID` (per request, local endpoint only). [runtime-env.mjs:detectInitialTestMode] [ls-discovery.mjs:ensureLsEndpointDiscovered] [api-actions.mjs:executeTelemetryAction]
+- Other modules read `USAGE_MONITOR_RUNTIME_MODE` and `ANTIGRAVITY_LS_ADDRESS` (`runtime-env.mjs`), `USAGE_MONITOR_HOST_PPID` (discovery hint PIDs), and `ANTIGRAVITY_CONVERSATION_ID` (per request, when no `conversationId` is given). [runtime-env.mjs:detectInitialTestMode] [ls-discovery.mjs:ensureLsEndpointDiscovered] [api-actions.mjs:executeTelemetryAction]
 
 ### Filesystem writes (all under `DATA_DIR`)
 - `trajectory_usage_cache.json`: atomic temp file plus rename, through `saveJson` and `writeTrajectoryCacheFile`. [config.mjs:saveJson] [trajectory-cache-file.mjs:writeTrajectoryCacheFile]
-- `settings.json`: written by the settings and reset actions. `saveJson` creates the parent directory recursively. [api-actions.mjs:executeSettingsAction] [config.mjs:saveJson]
-- `cli-status-snapshot.json`: written after every full telemetry build, for the local endpoint and outside test runtime only. [telemetry-builder.mjs:buildTelemetryPayloadInternal] [telemetry-builder.mjs:buildCliStatusSnapshot]
-- `remote_caches/ssh-*.json`: per-remote-endpoint trajectory caches. Not written in production, because no remote endpoint is ever registered. [endpoint-registry.mjs:saveRemoteCacheFile]
+- `settings.json`: written by the settings and reset actions, atomically through a `<file>.<uuid>.tmp` sibling and a rename. `saveJson` creates the parent directory recursively. [api-actions.mjs:executeSettingsAction] [config.mjs:saveJson] [atomic-file.mjs:writeFileAtomicSync]
+- `cli-status-snapshot.json`: written atomically the same way after every full telemetry build, outside test runtime only. [telemetry-builder.mjs:buildTelemetryPayloadInternal] [telemetry-builder.mjs:buildCliStatusSnapshot]
+- A crash between the write and the rename can leave a `*.<uuid>.tmp` file behind; nothing cleans it up. [atomic-file.mjs:writeFileAtomicSync] [trajectory-cache-file.mjs:writeTrajectoryCacheFile]
 - When a settings save or reset changes the value of `enableCliStatusLine`, `api-actions.mjs` calls `ensureCliStatusLineConfigured` from `../cli/statusline-config.mjs`, which may rewrite the Antigravity CLI `settings.json`. Other setting changes do not call it. [api-actions.mjs:executeSettingsAction] [api-actions.mjs:executeResetSettingsAction]
 
 ### Filesystem reads
@@ -259,7 +250,6 @@ remote caches, and pruning described below never run in production.
   - `GetAvailableModels`
 
   [telemetry-builder.mjs:readTelemetrySources] [local-scanner.mjs:enumerateAndSyncConversations] [ls-rpc.mjs:getOfficialQuotaSummary] [ls-rpc.mjs:getContextModelCatalog]
-- Remote Tier-2 calls would go through the invoker registered with `setRemoteWindowRpcInvoker`, but no production code registers one, so no remote calls are made. [ls-rpc.mjs:callRemoteEndpointLsRpc] [endpoint-registry.mjs:setRemoteWindowRpcInvoker]
 - No cloud catalog sync takes place: `cloudSyncState` is in-memory metadata only. [pricing-catalog.mjs:getCloudStatus]
 
 ### Child processes
@@ -278,12 +268,11 @@ remote caches, and pruning described below never run in production.
 - Test seams: a function at `globalThis.DatabaseSync` replaces the `node:sqlite` constructor, and a function at `globalThis.__agLoopbackHttpsRequest` replaces `https.request` (a requester set through `setLoopbackHttpsRequester` takes precedence). [sqlite-client.mjs:getNodeSqliteDatabaseSync] [ls-discovery.mjs:getLoopbackHttpsRequestFn]
 - Process-wide mutable state:
   - `lsRuntimeEndpoint` is mutated by discovery.
-  - Memos: `localSummaryMemo`, `externalDeepStatsMemo`, the scanner cooldown, live-activity, transcript, and swarm memos, the telemetry assembly and snapshot caches, the usage snapshots, and `displayStepsCache`.
-  - `remoteEndpointRegistry`.
-  - Cache rebuilds clear them through `clearRuntimeCaches`, `clearScannerRuntimeMemos`, `clearTelemetryBuilderMemo`, and `clearRemoteEndpointCaches`.
+  - Memos: `localSummaryMemo`, `externalDeepStatsMemo`, the scanner cooldown, live-activity, transcript, and swarm memos, the telemetry assembly cache and last snapshot, the last usage snapshot, and `displayStepsCache`.
+  - Cache rebuilds clear all of them through `clearRuntimeCaches`, `clearScannerRuntimeMemos`, `clearTelemetryBuilderMemo`, and `displayStepsCache.clear()`.
 
   [config.mjs:setLsRuntimeEndpoint] [api-actions.mjs:executeRebuildCacheAction]
-- Writes to stderr only through `console.error`. The messages are `Failed writing <path>`, `Failed writing remote cache <path>`, `RetrieveUserQuotaSummary failed`, and `Failed loading trajectory <id>`. [config.mjs:saveJson] [endpoint-registry.mjs:saveRemoteCacheFile] [ls-rpc.mjs:getOfficialQuotaSummary] [local-scanner.mjs:enumerateAndSyncConversations]
+- Writes to stderr only through `console.error`. The messages are `Failed writing <path>`, `RetrieveUserQuotaSummary failed`, and `Failed loading trajectory <id>`. [config.mjs:saveJson] [ls-rpc.mjs:getOfficialQuotaSummary] [local-scanner.mjs:enumerateAndSyncConversations]
 
 ## Verification
 - Run: `pnpm --filter usage-monitor test`

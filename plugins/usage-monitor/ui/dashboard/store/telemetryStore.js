@@ -40,7 +40,6 @@ import {
   normalizeWeeklyLimitMode,
   parseStepTokenComboSegments,
 } from '../../../shared/settings-normalization.mjs';
-import { LOCAL_ENDPOINT_ID } from '../../../shared/api-protocol.mjs';
 
 export function extractHostRouteCascadeId() {
   return '';
@@ -117,11 +116,10 @@ export function clearConversationViewCache() {
 
 function buildConsumptionScopeSig(payload) {
   if (!payload || typeof payload !== 'object') return '';
-  const ep = payload.endpoint || {};
   const acct = payload.account || {};
   const set = payload.settings || {};
   const cloud = payload.cloudStatus || {};
-  return `${String(ep.id || LOCAL_ENDPOINT_ID)}|${String(acct.status || '')}|${String(acct.email || acct.name || '').toLowerCase()}|${String(set.weeklyLimitMode || '')}|${String(cloud.catalogVersion || '')}`;
+  return `${String(acct.status || '')}|${String(acct.email || acct.name || '').toLowerCase()}|${String(set.weeklyLimitMode || '')}|${String(cloud.catalogVersion || '')}`;
 }
 
 function syncConsumptionCacheScope(payload) {
@@ -457,13 +455,6 @@ export function isEquivalentTelemetry(prev, next) {
   if ((pSet?.fontScale ?? 'md') !== (nSet?.fontScale ?? 'md')) return false;
   if (resolveSettingsModernUi(pSet) !== resolveSettingsModernUi(nSet)) return false;
   if ((prev.hostPlatform || '') !== (next.hostPlatform || '')) return false;
-  if (
-    (prev.endpoint?.id || LOCAL_ENDPOINT_ID) !== (next.endpoint?.id || LOCAL_ENDPOINT_ID) ||
-    Boolean(prev.endpoint?.isRemote) !== Boolean(next.endpoint?.isRemote) ||
-    (prev.endpoint?.label || '') !== (next.endpoint?.label || '')
-  ) {
-    return false;
-  }
   if (
     normalizeModelDisplayMode(pSet?.modelDisplayMode, pSet?.showUpstreamModel) !==
     normalizeModelDisplayMode(nSet?.modelDisplayMode, nSet?.showUpstreamModel)
@@ -1032,10 +1023,10 @@ export async function fetchTelemetry({ force = false } = {}) {
   }
   const query = params.toString();
   const existing = inFlightTelemetryPoll;
-  if (existing?.query === query && existing.endpointId === LOCAL_ENDPOINT_ID) {
+  if (existing?.query === query) {
     return existing.promise;
   }
-  const poll = { query, endpointId: LOCAL_ENDPOINT_ID, promise: null };
+  const poll = { query, promise: null };
   poll.promise = requestTelemetry(params, false).finally(() => {
     if (inFlightTelemetryPoll === poll) inFlightTelemetryPoll = null;
   });

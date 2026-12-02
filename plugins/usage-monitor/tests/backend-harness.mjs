@@ -23,7 +23,6 @@ const BACKEND_MODULE_FILES = [
   '../backend/runtime-env.mjs',
   '../backend/trajectory-store.mjs',
   '../backend/config.mjs',
-  '../backend/endpoint-registry.mjs',
   '../backend/sqlite-client.mjs',
   '../backend/proto-wire.mjs',
   '../backend/cli-sqlite-reader.mjs',
@@ -175,6 +174,7 @@ export function backendHarness({
         state.remoteCatalog = parsed;
       }
     },
+    writeFileAtomicSync:(p,s)=>ctx.writeFileSync(p,s),
     writeTrajectoryCacheFile:(p,data)=>{
       if (state.cacheWriteError) throw state.cacheWriteError;
       state.saves.push({path:p,data:JSON.parse(JSON.stringify(data))});
@@ -200,6 +200,6 @@ export function backendHarness({
       return {ok:true,json:async()=>data};
     },
   };
-  vm.runInNewContext(source+'\n globalThis.api={buildTelemetryPayloadInternal,executeTelemetryAction,executeSessionHealthAction,dispatchBridgeApiRequest,callLsRpc,computeStepCost,resolveModelInfo,resolvePricingAt,inferFamilyFromProviderOrKey,isNeonModelIdentifier,isArgonModelIdentifier,isCarbonModelIdentifier,getBaseModelLabel,formatUpstreamModelId,PLACEHOLDER_MAP,normalizeQuotaFraction,classifyOfficialBucketWindow,classifyQuotaPoolIdentity,buildOfficialQuotaPools,resolveTimeWindow,sanitizeCatalogPayload,rebuildActiveCatalog,getPricingPhaseEpoch,persistTrajectoryCacheIfNeeded,flushTrajectoryCacheNow,getCachedTrajectory,listCachedTrajectoryEntries,hasPendingTrajectoryCacheSave,getCloudStatus,isValidSemver,compareSemver,loadSettings,executeSettingsAction,executeResetSettingsAction,executeRebuildCacheAction,clearRuntimeCaches,CURRENT_SETTINGS_SCHEMA_VERSION,normalizeTopbarCapsuleSlots,normalizeOverviewModules,normalizeOverviewMetrics,normalizeStepTableColumns,normalizeStepTokenComboFormat,parseStepTokenComboSegments,normalizeModelDisplayMode,analyzeSessionHealth,stripStepDiagnostics,mergeAgentSessionHealths,parseAnnotationPbtxtTitle,readLocalSummarySnapshot,readLocalSqliteTrajectory,computeSqliteWalSig,buildCliStatusSnapshot,buildCliStatusLineCommand,isManagedCliStatusLineCommand,applyCliStatusLineToSettingsObject,cliDisplayWidth,parseCliModelAndEffort,formatCliStatusLineCapsule,registerRemoteEndpoint,getRegisteredRemoteEndpoint,resolveEndpointContext,clearRemoteEndpointCaches,clearRemoteEndpointRegistry,setRemoteWindowRpcInvoker,setLoopbackHttpsRequester,getEndpointCacheStore,pruneStaleRemoteEndpoints,trackEndpointRequestStart,trackEndpointRequestEnd,shouldRemoteEndpointPreferTier2,markRemoteEndpointPreferTier2};',ctx);
+  vm.runInNewContext(source+'\n globalThis.api={buildTelemetryPayloadInternal,executeTelemetryAction,executeSessionHealthAction,dispatchBridgeApiRequest,callLsRpc,computeStepCost,resolveModelInfo,resolvePricingAt,inferFamilyFromProviderOrKey,isNeonModelIdentifier,isArgonModelIdentifier,isCarbonModelIdentifier,getBaseModelLabel,formatUpstreamModelId,PLACEHOLDER_MAP,normalizeQuotaFraction,classifyOfficialBucketWindow,classifyQuotaPoolIdentity,buildOfficialQuotaPools,resolveTimeWindow,sanitizeCatalogPayload,rebuildActiveCatalog,getPricingPhaseEpoch,persistTrajectoryCacheIfNeeded,flushTrajectoryCacheNow,getCachedTrajectory,listCachedTrajectoryEntries,hasPendingTrajectoryCacheSave,getCloudStatus,isValidSemver,compareSemver,loadSettings,executeSettingsAction,executeResetSettingsAction,executeRebuildCacheAction,clearRuntimeCaches,CURRENT_SETTINGS_SCHEMA_VERSION,normalizeTopbarCapsuleSlots,normalizeOverviewModules,normalizeOverviewMetrics,normalizeStepTableColumns,normalizeStepTokenComboFormat,parseStepTokenComboSegments,normalizeModelDisplayMode,analyzeSessionHealth,stripStepDiagnostics,mergeAgentSessionHealths,parseAnnotationPbtxtTitle,readLocalSummarySnapshot,readLocalSqliteTrajectory,computeSqliteWalSig,buildCliStatusSnapshot,buildCliStatusLineCommand,isManagedCliStatusLineCommand,applyCliStatusLineToSettingsObject,cliDisplayWidth,parseCliModelAndEffort,formatCliStatusLineCapsule,setLoopbackHttpsRequester,setLsRuntimeEndpoint};',ctx);
   return {...ctx.api,state};
 }
