@@ -93,7 +93,7 @@ App-only tools, marked with `[tools.ts:APP_ONLY_META]` (`ui.visibility: ['app']`
 - `[store.ts:createStore]` `(dataDir?) => Store`, with `load`, `savePreferences(patch)`, `recordCwd`, `upsertSession`, `deleteSession`. Every method returns `Promise<StoreData>`. Related: `[store.ts:defaultStoreData]`, and the types `PersistedSession`, `PersistedTimelineItem`, `PersistedUsage`, `UiPreferences`, `StoreData` (`version: 1`).
 - `[binary.ts:resolveAcpBinary]` `(deps?) => BinaryResolution` (`{command, args, source: 'env' | 'path' | 'npx', display}`). Related: `[binary.ts:parseArgString]`.
 - `fs-helpers.ts`:
-  - `[fs-helpers.ts:resolveDirectory]` `(rawCwd, fallbackCwd) => {cwd} | {error}`.
+  - `[fs-helpers.ts:resolveDirectory]` `(rawCwd, fallbackCwd, home?) => Promise<{cwd} | {error}>`: expands `~`, resolves relative paths against `fallbackCwd`, and uses `fallbackCwd` when `rawCwd` is blank.
   - `[fs-helpers.ts:listDirectories]`.
   - `[fs-helpers.ts:searchWorkspaceFiles]`.
   - `[fs-helpers.ts:expandHome]`.
@@ -116,11 +116,11 @@ App-only tools, marked with `[tools.ts:APP_ONLY_META]` (`ui.visibility: ['app']`
   - The timeout is `rootsTimeoutMs ?? 2_000`; on timeout, the previous roots are kept.
   - `CallContext.cwd` is the first root.
 - `notifications/progress` is sent only when the request carries `_meta.progressToken` (`[mcp.ts:server]`).
-- `[mcp.ts:createBundledHtmlReader]` reads the bundled HTML once at startup, so an in-place update cannot mismatch the UI and server versions. A non-blank `CLAUDE_AGENT_APP_HTML` override is re-read on every call.
+- `[mcp.ts:createBundledHtmlReader]` reads the bundled HTML once at startup, so an in-place update cannot mismatch the UI and server versions. A non-blank `CLAUDE_AGENT_APP_HTML` override is re-read on every call. If the bundled file cannot be read at startup, each call re-reads it asynchronously.
 
 ### Session defaults and modes
 
-- `[session-manager.ts:ALLOWED_MODES]` = {`auto`, `bypassPermissions`}. Any other mode fails with `Invalid mode: <id>. Allowed: auto, bypassPermissions.`. Mode lists and mode config options are filtered to this set (`[session-manager.ts:filterAllowedModes]`, `[session-manager.ts:filterConfigOptions]`).
+- `[session-manager.ts:ALLOWED_MODES]` = {`auto`, `bypassPermissions`}. Any other mode fails with `Invalid mode: <id>. Allowed: auto, bypassPermissions.`. `claude_open` instead returns an `isError` result `Invalid mode for claude_open: <id>. Allowed: auto, bypassPermissions.`. Mode lists and mode config options are filtered to this set (`[session-manager.ts:filterAllowedModes]`, `[session-manager.ts:filterConfigOptions]`).
 - Defaults:
   - `[session-manager.ts:DEFAULT_MODE_ID]` = `'auto'`.
   - `[session-manager.ts:DEFAULT_MODEL_ID]` = `'opus'`.
@@ -128,12 +128,13 @@ App-only tools, marked with `[tools.ts:APP_ONLY_META]` (`ui.visibility: ['app']`
 
   Each value resolves as: request, then stored preferences, then the default.
 - `[session-manager.ts:SessionManager.createSession]` applies model, then effort, then mode. With `strictMode`, a mode that is unsupported or does not apply deletes the new session and throws.
-- `[store.ts:ALLOWED_DEFAULT_MODES]` = {`auto`}. `[session-manager.ts:SessionManager.handleUiFs]` `save_prefs` rejects `bypassPermissions` as a default.
-- `[session-manager.ts:matchModelId]` resolves a requested model in this order: exact id, exact name, word-sequence match, substring match. A model is applied only if it was requested explicitly or exists in the catalog.
+- `[store.ts:ALLOWED_DEFAULT_MODES]` = {`auto`}. `[session-manager.ts:SessionManager.handleUiFs]` `save_prefs` rejects every `defaultModeId` other than `auto`: `bypassPermissions` with `Cannot persist bypassPermissions as the default mode.`, anything else with `Invalid default mode: <id>. Allowed: auto.`. `[store.ts:sanitizePreferences]` also replaces a disallowed default mode with the previous allowed value or `auto`.
+- `[session-manager.ts:matchModelId]` resolves a requested model in this order: exact id, exact name, word-sequence match, substring match. The fuzzy steps skip the `default` and `opusplan` ids unless the request contains `default` or `plan`. `[session-manager.ts:SessionManager.createSession]` applies the model when it was requested explicitly, matches the catalog, or the agent reports no model catalog. Model switch failures are ignored.
 
 ### Turns and permissions
 
 - At most one turn runs per session (`[session-manager.ts:SessionManager.startPrompt]`). The call throws while `status === 'running'`, and also while `readOnlyLock` is set unless `allowReadOnlyLock` is passed. An empty prompt throws `'Prompt cannot be empty.'`.
+- While `readOnlyLock` is set, `[session-manager.ts:SessionManager.setSessionMode]` and `[session-manager.ts:SessionManager.setSessionConfigOption]` reject any mode other than `auto` with `Cannot change mode while a claude_ask turn is in progress.`, and `claude_open` refuses to start a prompt in that session.
 - `session/prompt` is sent with `{timeoutMs: 0}`, which means no RPC timeout. Each turn captures `turnGen`, and completion handlers ignore results from superseded turns.
 - `[session-manager.ts:SessionManager.cancelTurn]` sends `session/cancel` only to a live, in-process session. It waits up to `[session-manager.ts:DEFAULT_CANCEL_SETTLE_TIMEOUT_MS]` (`5_000`) and then forces the session to `idle` with `stopReason` `'cancelled'`.
 - `claude_ask` (`[session-manager.ts:SessionManager.handleAskTool]`):
@@ -142,33 +143,34 @@ App-only tools, marked with `[tools.ts:APP_ONLY_META]` (`ui.visibility: ['app']`
   - A session that the call created is archived afterwards.
   - When the call ends, it restores the session's previous mode.
 - `[session-manager.ts:SessionManager.handleAgentRequest]` answers `session/request_permission` for an unknown `sessionId` with `cancelled` immediately.
-- While `readOnlyLock` is set, `[session-manager.ts:SessionManager.handleAgentRequest]` declines `session/request_permission` automatically. It picks `reject_once`, then `reject_always`, then any `reject_*` option, and otherwise returns `cancelled`. Without the lock, the request waits indefinitely for `resolvePermission`.
+- While `readOnlyLock` is set, `[session-manager.ts:SessionManager.handleAgentRequest]` declines `session/request_permission` automatically. It picks `reject_once`, then `reject_always`, then any `reject_*` option, and otherwise returns `cancelled`. Without the lock, the request has no timeout. It stays pending until `resolvePermission` answers it, or until `cancelTurn`, `deleteSession`, `reconnect`, `dispose`, or an agent exit answers it with `cancelled`.
 - `[session-manager.ts:SessionManager.handleAgentRequest]` handles no client method other than `session/request_permission`. Anything else gets `AcpRpcError(-32601)`. No `fs/*` or `terminal/*` client methods exist.
-- `claude_session` `wait` (`[session-manager.ts:SessionManager.handleSessionTool]`) never cancels the turn. Its timeout is clamped to `[MIN_WAIT_TIMEOUT_MS (5_000) ms, MAX_WAIT_TIMEOUT_SECONDS (60) s]`, with default `25` s. `list` shows 25 lines of text and at most 50 entries in `structuredContent`.
+- `claude_session` `wait` (`[session-manager.ts:SessionManager.handleSessionTool]`) never cancels the turn. Its timeout is clamped to `[MIN_WAIT_TIMEOUT_MS (5_000) ms, MAX_WAIT_TIMEOUT_SECONDS (60) s]`, with default `25` s. `list` filters by exact `cwd`, hides archived sessions unless `includeArchived`, lists at most 25 sessions in the text (plus overflow and hidden-archived lines), and returns at most 50 entries in `structuredContent.sessions` with `total` and `archivedCount`.
 - `[session-manager.ts:SessionManager.handleOpenTool]` defaults `replyToChat` to `true` when a `prompt` is given. It then mints a reply token (`rtok-*`) and returns it as `ownedReplyToken`.
 
 ### Polling and events
 
-- `[session-manager.ts:SessionManager.pollEvents]` returns at once when `waitMs <= 0`, when events after the cursor are buffered, when the catalog changed, or when an eligible reply was not yet notified to this client. Otherwise it waits, clamped to `[200, MAX_POLL_WAIT_MS (25_000)]` ms, with default `DEFAULT_POLL_WAIT_MS` (`12_000`). It returns `resync: true` plus a full snapshot when the cursor is ahead of `latestSeq` or older than the oldest buffered event.
+- `[session-manager.ts:SessionManager.pollEvents]` returns at once when `waitMs <= 0`, when events after the cursor are buffered, when the catalog changed, or when an eligible reply was not yet notified to this client. Otherwise it waits, clamped to `[200, MAX_POLL_WAIT_MS (25_000)]` ms, with default `DEFAULT_POLL_WAIT_MS` (`12_000`). For a session poll, it returns `resync: true` plus a full snapshot when `afterSeq > latestSeq`, or when `afterSeq > 0` and events after it were already trimmed. A poll without `sessionId` returns no events.
 - Every poll result carries `catalogVersion` (`[session-manager.ts:SessionManager.pollEvents]`):
   - When `afterCatalogVersion` is older, the result adds the `sessions` summaries.
   - It also adds `focusSessionId`, but only if the focus was set after `afterCatalogVersion` and that session is not archived.
   - Eligible replies come back as `pendingReplies` and are marked notified for that `clientId`.
-- `[session-manager.ts:SessionManager.handleOpenTool]` focuses its target. A fresh session is focused through `createSession({focus: true})`, and an existing `sessionId` through `[session-manager.ts:SessionManager.bumpCatalog]`. With only `cwd` (no prompt, no `sessionId`), it records that directory in `recentCwds`.
+- `[session-manager.ts:SessionManager.handleOpenTool]` focuses its target. A fresh session is focused through `createSession({focus: true})`, and an existing `sessionId` through `[session-manager.ts:SessionManager.bumpCatalog]`. With only `cwd` (no prompt, no `sessionId`), it records that directory in `recentCwds`. With a `prompt` and an unknown `sessionId`, it creates a fresh session instead of failing; without a `prompt`, an unknown `sessionId` is ignored.
 - `[session-manager.ts:SessionManager.pushEvent]` stamps a per-session `seq` that only increases and trims the buffer to `[session-manager.ts:MAX_EVENT_BUFFER]` (`2_000`). Streaming chunk events wake waiters after `[session-manager.ts:COALESCE_MS]` (`40` ms); other events wake them immediately.
 - `[session-manager.ts:SessionManager.getBootstrap]` keeps only the last `[session-manager.ts:MAX_BOOTSTRAP_ITEMS]` (`80`) items and sets `truncatedItems`.
 
 ### Reply-to-chat ownership
 
-- Each session has at most one pending chat reply (`[session-manager.ts:SessionManager.queuePendingChatReply]`). Reply text is clipped to `[session-manager.ts:MAX_CHAT_REPLY_CHARS]` (`24_000`) by `[session-manager.ts:clipForChatReply]`.
+- Each session has at most one pending chat reply (`[session-manager.ts:SessionManager.queuePendingChatReply]`). The reply body (assistant text, or the error plus partial response) is clipped to `[session-manager.ts:MAX_CHAT_REPLY_CHARS]` (`24_000`) by `[session-manager.ts:clipForChatReply]`; the header and touched-files lines are outside that limit.
 - A claim holds a lease of `[session-manager.ts:REPLY_CLAIM_LEASE_MS]` (`30_000`) (`[session-manager.ts:SessionManager.claimChatReply]`). Only the holder, or anyone if the reply is unclaimed, may ack or release it (`[session-manager.ts:SessionManager.ackChatReply]`, `[session-manager.ts:SessionManager.releaseChatReply]`).
-- Eligibility to claim a reply (`[session-manager.ts:SessionManager.isReplyEligibleForClient]`):
+- Eligibility to claim a reply (`[session-manager.ts:SessionManager.isReplyEligibleForClient]`), checked in this order:
   - A client with `canMessage: false` is never eligible.
   - While a claim lease is active, no client is eligible.
+  - A request without a `clientId` is eligible for every reply whose lease is not active; the token, owner, workspace-root, and grace checks are skipped. `[session-manager.ts:SessionManager.getBootstrap]` lists pending replies this way.
   - A client holding the matching reply token becomes the owner.
   - While a live owner exists, other clients are excluded.
   - The session cwd must sit under one of the client's workspace roots (`[session-manager.ts:SessionManager.matchesWorkspaceRoots]`). A client that reports no roots matches any cwd.
-  - When several compatible views exist, there is a grace period of `[session-manager.ts:DEFAULT_REPLY_OWNER_GRACE_MS]` (`1_500`). After it, views showing that session are preferred.
+  - When the reply carries a reply token and more than one live `canMessage` view matches the session cwd, no view is eligible until `[session-manager.ts:DEFAULT_REPLY_OWNER_GRACE_MS]` (`1_500`) has elapsed since the reply was queued. After that, if any of those views shows the session, only views showing it are eligible.
 - A poll client counts as alive for `[session-manager.ts:POLL_CLIENT_TTL_MS]` (`60_000`) after its last poll.
 - `claude_session` `get` and `wait` clear (consume) the session's pending chat reply when the turn is not running (`[session-manager.ts:SessionManager.handleSessionTool]`).
 
@@ -176,14 +178,14 @@ App-only tools, marked with `[tools.ts:APP_ONLY_META]` (`ui.visibility: ['app']`
 
 - `[session-manager.ts:SessionManager.ensureConnected]` shares one connection attempt across concurrent callers and is guarded by an epoch. It throws `'Session manager has been shut down.'` after `dispose`.
 - `[session-manager.ts:SessionManager.startAcpClient]` sends `initialize` with `protocolVersion: 1` and `clientInfo.name` `'antigravity-claude-agent'`. The initialize timeout is `90_000` ms for the npx source and `30_000` ms otherwise. A connection from an older epoch is rejected with `'ACP connection superseded.'`.
-- If the agent process exits unexpectedly, running sessions are marked `error` and pending permissions are cancelled.
-- `reconnect` and `dispose` go through `[session-manager.ts:SessionManager.disposeClient]` instead. Running turns are invalidated and forced to `idle` with a `turn_finished` event (`stopReason: 'cancelled'`), and pending permissions are cancelled. After `dispose`, no events are emitted.
+- If the agent process exits unexpectedly, diagnostics become `error` and pending permissions are cancelled. Each running session becomes `error` and gets an `error` timeline item, a `turn_finished` event with `stopReason: 'error'`, and, when the turn had `replyToChat`, an `error` pending chat reply.
+- `reconnect` and `dispose` go through `[session-manager.ts:SessionManager.disposeClient]` instead. Running turns are invalidated and forced to `idle` with a `turn_finished` event (`stopReason: 'cancelled'`), and pending permissions are cancelled. After `dispose`, no events are emitted. No chat reply is queued for a turn that ends as `cancelled`, whether by `cancelTurn`, `reconnect`, or `dispose`.
 - `[session-manager.ts:SessionManager.syncAcpSessionList]` sends `session/list` only when `agentCapabilities.sessionCapabilities.list` is set. It only refreshes the title and `updatedAt` of sessions already tracked and never imports other sessions.
 - `[session-manager.ts:SessionManager.ensureSessionLoaded]` falls back when `loadSession` is unsupported or `session/load` fails:
   - It sends `session/new` in the same cwd and re-keys the in-memory session under the new ACP session id.
   - It appends a `status` item and deletes the old id from the store.
   - `claude_ui_session` `load` then returns `replacedSessionId` and the updated `sessions` list (`[session-manager.ts:SessionManager.handleUiSession]`).
-- `[session-manager.ts:SessionManager.ensureHydrated]` loads the store once and never overwrites sessions already in memory. `[session-manager.ts:SessionManager.archiveStaleSessions]` archives idle sessions that have no pending permissions and are older than `[session-manager.ts:DEFAULT_AUTO_ARCHIVE_IDLE_MS]` (7 days). It is turned off when that value is `<= 0`.
+- `[session-manager.ts:SessionManager.ensureHydrated]` loads the store once and never overwrites sessions already in memory. `[session-manager.ts:SessionManager.archiveStaleSessions]` runs on hydration, on every `getBootstrap`, and on every `claude_session` call. It archives unarchived sessions that are not running, have no pending permissions, and whose `updatedAt` is older than `autoArchiveIdleMs` (default `[session-manager.ts:DEFAULT_AUTO_ARCHIVE_IDLE_MS]`, 7 days). An `autoArchiveIdleMs <= 0` turns it off.
 - `[session-manager.ts:SessionManager.archiveSession]` throws while a turn runs. Titles are trimmed and capped at 160 characters (`[session-manager.ts:SessionManager.renameSession]`).
 - `[session-manager.ts:SessionManager.createSession]` and `[fs-helpers.ts:resolveDirectory]` require `cwd` to be an existing directory. Neither checks that it is inside the workspace roots.
 
@@ -212,7 +214,7 @@ App-only tools, marked with `[tools.ts:APP_ONLY_META]` (`ui.visibility: ['app']`
 ### Binary resolution, file search, and redaction
 
 - `[binary.ts:resolveAcpBinary]` tries these sources in order:
-  1. The `CLAUDE_AGENT_ACP_BIN` environment variable. It must exist and be executable, or be found on `PATH`.
+  1. The `CLAUDE_AGENT_ACP_BIN` environment variable. It must exist and be executable, or be found on `PATH`. If it is set but invalid, resolution throws without trying later sources.
   2. `claude-agent-acp` on `PATH`.
   3. `npx -y @agentclientprotocol/claude-agent-acp`, using the `npx` next to `process.execPath` or on `PATH`.
   4. Otherwise it throws.
@@ -262,9 +264,9 @@ App-only tools, marked with `[tools.ts:APP_ONLY_META]` (`ui.visibility: ['app']`
 
 ### Filesystem
 
-- `[store.ts:createStore]` reads and writes `<dataDir>/claude-agent-state.json` and its temp and corrupt siblings.
-- `[fs-helpers.ts:listDirectories]` and `[fs-helpers.ts:searchWorkspaceFiles]` read directories (`readdir`, `stat`).
-- `[binary.ts:resolveAcpBinary]` probes `PATH` with `statSync` and `accessSync`.
+- `[store.ts:createStore]` re-reads `<dataDir>/claude-agent-state.json` on every `load` and every mutation, and writes it and its temp and corrupt siblings.
+- `[fs-helpers.ts:listDirectories]` and `[fs-helpers.ts:searchWorkspaceFiles]` read directories (`readdir`, `stat`), and `[fs-helpers.ts:resolveDirectory]` calls `stat`.
+- `[binary.ts:resolveAcpBinary]` runs in the `SessionManager` constructor and on every connection attempt. It probes `CLAUDE_AGENT_ACP_BIN`, `PATH` entries, and the directory of `process.execPath` with `statSync` and `accessSync`.
 - `[version.ts:SERVER_VERSION]` and `[mcp.ts:createBundledHtmlReader]` read files synchronously at module load.
 
 ### Timers
@@ -273,6 +275,9 @@ App-only tools, marked with `[tools.ts:APP_ONLY_META]` (`ui.visibility: ['app']`
 - `claude_ask` and `claude_session wait` timeouts, with a `10_000` ms progress heartbeat that sends `notifications/progress` (`[session-manager.ts:SessionManager.handleAskTool]`, `[session-manager.ts:SessionManager.handleSessionTool]`).
 - The reply owner grace timer, which is `unref`'d (`[session-manager.ts:SessionManager.queuePendingChatReply]`).
 - Per-request ACP timeouts (`[acp-client.ts:AcpClient.request]`).
+- The cancel settle timer (`cancelTimeoutMs`, default `5_000`) in `[session-manager.ts:SessionManager.cancelTurn]`.
+- The `roots/list` timeout (`rootsTimeoutMs ?? 2_000`) in `[mcp.ts:rootsTimeoutMs]`.
+- The `1_500` ms `SIGKILL` fallback in `[acp-client.ts:AcpClient.dispose]`.
 
 ## Verification
 

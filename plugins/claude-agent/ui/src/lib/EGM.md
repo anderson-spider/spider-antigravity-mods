@@ -12,7 +12,7 @@ The modules cover:
 - Poll-event reducers and timeline grouping.
 - Text, path, and usage formatters.
 
-`../components` uses these modules, and `../bridge.ts` uses `pathToFileUri`. Tests: `tests/ui-logic.test.ts`.
+`../components` uses these modules, and `../bridge.ts` uses `pathToFileUri`. Tests: `tests/ui-logic.test.ts`. `detectInputTrigger`, `applyTriggerReplacement`, and `ReplyDeliveryTracker.getExhaustedFailure` have no caller outside that test file.
 
 ## Interface
 
@@ -50,7 +50,7 @@ The modules cover:
 
 ### Markdown and links
 
-- Links: `[triggers.ts:isSafeHttpUrl]` accepts only `http://` and `https://` URLs, matched case-insensitively. Other schemes, such as `javascript:`, `data:`, and `file:`, are rendered as plain text by `[markdown.tsx:renderInline]`.
+- Links: `[triggers.ts:isSafeHttpUrl]` accepts only `http://` and `https://` URLs, matched case-insensitively. Other schemes, such as `javascript:`, `data:`, and `file:`, are rendered as their label only (the URL is dropped) by `[markdown.tsx:renderInline]`.
 - Safe links get `target="_blank"` and `rel="noopener noreferrer"`. When `onOpenLink` is set, the click is routed to it with `preventDefault()`.
 - No HTML injection: all content is emitted as React text nodes, and `dangerouslySetInnerHTML` is never used (`[markdown.tsx:MarkdownView]`).
 - `[markdown.tsx:MarkdownView]` normalizes CRLF line endings to LF. An unterminated fence runs to the end of the input.
@@ -83,7 +83,7 @@ The modules cover:
 
 ### Input triggers (`[triggers.ts:detectInputTrigger]`)
 
-- Only `/` (at the start of the input, after optional leading whitespace) and `@` (at the start or after whitespace) are triggers.
+- Only `/` (at the start of the input after optional leading whitespace, with no whitespace between it and the cursor) and `@` (at the start or after whitespace, with no whitespace or second `@` before the cursor) are triggers.
 - A slash command takes precedence over a mention.
 
 ## Side Effects
