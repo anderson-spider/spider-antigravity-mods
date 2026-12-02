@@ -3,10 +3,8 @@ name: Release
 on:
   push:
     tags:
-      - 'claude-agent-v*'
-      - 'gitlab-v*'
-      - 'sonarqube-v*'
-      - 'usage-monitor-v*'
+      # Any `<plugin>-v<semver>` tag; release-workflow.mjs rejects unknown plugins and version mismatches.
+      - '*-v[0-9]*'
   workflow_dispatch:
     inputs:
       plugin:
@@ -46,62 +44,7 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
           REF_NAME: ${{ github.ref_name }}
           INPUT_PLUGIN: ${{ inputs.plugin }}
-        run: |
-          node --input-type=module <<'EOF'
-          import { existsSync, readFileSync, appendFileSync } from 'node:fs';
-          import { join } from 'node:path';
-
-          const eventName = process.env.EVENT_NAME;
-          const refName = process.env.REF_NAME || '';
-          const inputPlugin = (process.env.INPUT_PLUGIN || '').trim();
-
-          let plugin;
-          let tag;
-
-          if (eventName === 'push') {
-            const m = refName.match(/^([a-z0-9][a-z0-9-]*)-v(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)$/);
-            if (!m) {
-              throw new Error(`Tag "${refName}" does not match "<plugin>-v<semver>"`);
-            }
-            plugin = m[1];
-            const tagVersion = m[2];
-            const manifestPath = join('plugins', plugin, 'plugin.json');
-            if (!existsSync(manifestPath)) {
-              throw new Error(`Unknown plugin "${plugin}": missing ${manifestPath}`);
-            }
-            const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
-            if (manifest.version !== tagVersion) {
-              throw new Error(
-                `Tag version "${tagVersion}" does not match ${manifestPath} version "${manifest.version}"`
-              );
-            }
-            tag = refName;
-          } else {
-            if (!inputPlugin || !/^[a-z0-9][a-z0-9-]*$/.test(inputPlugin)) {
-              throw new Error('Provide a valid "plugin" input when rebuild_pages_only is false');
-            }
-            plugin = inputPlugin;
-            const manifestPath = join('plugins', plugin, 'plugin.json');
-            if (!existsSync(manifestPath)) {
-              throw new Error(`Unknown plugin "${plugin}": missing ${manifestPath}`);
-            }
-            const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
-            tag = `${plugin}-v${manifest.version}`;
-          }
-
-          const manifest = JSON.parse(readFileSync(join('plugins', plugin, 'plugin.json'), 'utf8'));
-          const pkgJsonPath = join('plugins', plugin, 'package.json');
-          const pkgJson = existsSync(pkgJsonPath)
-            ? JSON.parse(readFileSync(pkgJsonPath, 'utf8'))
-            : {};
-          const hasBuildUi = Boolean(pkgJson?.scripts?.['build:ui']);
-
-          const out = process.env.GITHUB_OUTPUT;
-          appendFileSync(out, `plugin=${plugin}\n`);
-          appendFileSync(out, `version=${manifest.version}\n`);
-          appendFileSync(out, `tag=${tag}\n`);
-          appendFileSync(out, `has_build_ui=${hasBuildUi}\n`);
-          EOF
+        run: node scripts/release-workflow.mjs resolve-target
 
       - name: Check version consistency
         run: pnpm check:versions
@@ -129,15 +72,7 @@ jobs:
           mkdir -p dist
           node scripts/package-plugin.mjs "$PLUGIN" --out-dir dist --tag "$TAG" --repo "$REPO" --json > dist/package-meta.json
           cat dist/package-meta.json
-          node --input-type=module <<'EOF'
-          import { appendFileSync, readFileSync } from 'node:fs';
-          import { relative } from 'node:path';
-          const meta = JSON.parse(readFileSync('dist/package-meta.json', 'utf8'));
-          const out = process.env.GITHUB_OUTPUT;
-          appendFileSync(out, `zip_path=${relative(process.cwd(), meta.zipPath)}\n`);
-          appendFileSync(out, `sha256_path=${relative(process.cwd(), meta.sha256Path)}\n`);
-          appendFileSync(out, `sha256=${meta.sha256}\n`);
-          EOF
+          node scripts/release-workflow.mjs package-outputs --meta dist/package-meta.json
 
       - name: Attest build provenance
         uses: actions/attest-build-provenance@v4
@@ -154,45 +89,9 @@ jobs:
           SHA256_PATH: ${{ steps.package.outputs.sha256_path }}
           SHA256: ${{ steps.package.outputs.sha256 }}
         run: |
-          node --input-type=module <<'EOF'
-          import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-          import { join } from 'node:path';
-
-          const plugin = process.env.PLUGIN;
-          const version = process.env.VERSION;
-          const tag = process.env.TAG;
-          const sha256 = process.env.SHA256;
-          const changelogPath = join('plugins', plugin, 'CHANGELOG.md');
-
-          let body = '';
-          if (existsSync(changelogPath)) {
-            const lines = readFileSync(changelogPath, 'utf8').split(/\r?\n/);
-            let capturing = false;
-            const captured = [];
-            for (const line of lines) {
-              const heading = line.match(/^\s*##\s+\[?([^\]\s(]+)\]?(?:\s|\(|$)/);
-              if (heading) {
-                if (capturing) break;
-                if (heading[1] === version) {
-                  capturing = true;
-                  continue;
-                }
-              } else if (capturing) {
-                captured.push(line);
-              }
-            }
-            body = captured.join('\n').trim();
-          }
-
-          const notes = [
-            body || `Release \`${tag}\`.`,
-            '',
-            '---',
-            `SHA-256 (\`${plugin}-${version}.zip\`): \`${sha256}\``,
-          ].join('\n');
-
-          writeFileSync('dist/release-notes.md', `${notes}\n`, 'utf8');
-          EOF
+          node scripts/release-workflow.mjs release-notes \
+            --plugin "$PLUGIN" --version "$VERSION" --tag "$TAG" --sha256 "$SHA256" \
+            --out dist/release-notes.md
 
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "$ZIP_PATH" "$SHA256_PATH" --clobber
@@ -227,105 +126,7 @@ jobs:
       - name: Collect latest published plugin releases
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          mkdir -p /tmp/release-hashes
-          node --input-type=module <<'EOF'
-          import { execFileSync } from 'node:child_process';
-          import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
-          import { join } from 'node:path';
-
-          function compareSemver(a, b) {
-            const parse = (v) => {
-              const [core, pre] = v.split('-', 2);
-              return { nums: core.split('.').map((n) => Number.parseInt(n, 10)), pre: pre ?? '' };
-            };
-            const pa = parse(a);
-            const pb = parse(b);
-            for (let i = 0; i < 3; i += 1) {
-              if (pa.nums[i] !== pb.nums[i]) return pa.nums[i] - pb.nums[i];
-            }
-            if (pa.pre === pb.pre) return 0;
-            if (!pa.pre) return 1;
-            if (!pb.pre) return -1;
-            return pa.pre < pb.pre ? -1 : 1;
-          }
-
-          const pluginNames = readdirSync('plugins', { withFileTypes: true })
-            .filter((d) => d.isDirectory())
-            .map((d) => d.name)
-            .sort();
-
-          const listJson = execFileSync(
-            'gh',
-            ['release', 'list', '--exclude-drafts', '--exclude-pre-releases', '--limit', '200', '--json', 'tagName'],
-            { encoding: 'utf8' }
-          );
-          const releases = JSON.parse(listJson);
-          const entries = [];
-
-          for (const name of pluginNames) {
-            const prefix = `${name}-v`;
-            const matching = [];
-            for (const rel of releases) {
-              if (typeof rel.tagName !== 'string' || !rel.tagName.startsWith(prefix)) continue;
-              const ver = rel.tagName.slice(prefix.length);
-              if (/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(ver)) {
-                matching.push({ tag: rel.tagName, version: ver });
-              }
-            }
-            matching.sort((a, b) => compareSemver(b.version, a.version));
-            if (matching.length === 0) {
-              console.log(`No published release found for ${name}; skipping.`);
-              continue;
-            }
-
-            let selected = null;
-            for (const candidate of matching) {
-              const viewJson = execFileSync(
-                'gh',
-                ['release', 'view', candidate.tag, '--json', 'tagName,url,assets'],
-                { encoding: 'utf8' }
-              );
-              const detail = JSON.parse(viewJson);
-              const expectedZip = `${name}-${candidate.version}.zip`;
-              const expectedSha = `${expectedZip}.sha256`;
-              const zipAsset = detail.assets?.find((a) => a.name === expectedZip);
-              const shaAsset = detail.assets?.find((a) => a.name === expectedSha);
-              if (!zipAsset || !shaAsset) {
-                console.log(`Release ${candidate.tag} is missing ${expectedZip} or ${expectedSha}; skipping candidate.`);
-                continue;
-              }
-              const hashDir = join('/tmp/release-hashes', name);
-              mkdirSync(hashDir, { recursive: true });
-              execFileSync(
-                'gh',
-                ['release', 'download', candidate.tag, '--pattern', expectedSha, '--dir', hashDir, '--clobber'],
-                { encoding: 'utf8' }
-              );
-              const shaText = readFileSync(join(hashDir, expectedSha), 'utf8').trim();
-              const shaMatch = shaText.match(/^([0-9a-f]{64})(?:\s|$)/i);
-              if (!shaMatch) {
-                throw new Error(`Invalid sha256 asset content in ${candidate.tag}/${expectedSha}`);
-              }
-              selected = {
-                name,
-                version: candidate.version,
-                tag: candidate.tag,
-                downloadUrl: zipAsset.url,
-                releaseUrl: detail.url,
-                sha256: shaMatch[1].toLowerCase(),
-              };
-              break;
-            }
-
-            if (selected) {
-              entries.push(selected);
-            }
-          }
-
-          writeFileSync('/tmp/releases.json', `${JSON.stringify(entries, null, 2)}\n`, 'utf8');
-          console.log(`Collected ${entries.length} released plugin(s).`);
-          EOF
+        run: node scripts/release-workflow.mjs collect-releases --out /tmp/releases.json --hash-dir /tmp/release-hashes
 
       - name: Build marketplace.json, updates.json, and landing page
         env:

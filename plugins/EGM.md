@@ -9,7 +9,7 @@ Each subdirectory is a self-contained Google Antigravity plugin and a pnpm works
 - `package.json`: holds `test` and `typecheck` scripts and has no runtime `dependencies`.
 - `README.md` and `CHANGELOG.md`.
 
-Release tags named `<name>-v<X.Y.Z>` package one plugin through `scripts/package-plugin.mjs`. `.github/workflows/release.yml` lists the accepted tag prefixes explicitly. The zip includes every file under `plugins/<name>/` except the paths that `scripts/package-plugin.mjs:shouldExcludePluginPath` filters out:
+Release tags named `<name>-v<X.Y.Z>` package one plugin through `scripts/package-plugin.mjs`. `.github/workflows/release.yml` accepts any `*-v[0-9]*` tag, and `scripts/release-workflow.mjs` checks it against `plugins/<name>/plugin.json`. The zip includes every file under `plugins/<name>/` except the paths that `scripts/package-plugin.mjs:shouldExcludePluginPath` filters out:
 
 - the `tests`, `node_modules`, `.git` and `.data` folders, at any depth;
 - every `package.json`, `tsconfig.json`, `.DS_Store` and `EGM.md`, and every `*.test.*` and `*.tsbuildinfo` file;

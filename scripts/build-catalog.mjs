@@ -9,29 +9,13 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, writeFi
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { SHA256_HEX_REGEX, compareSemver, parseSha256File, splitChangelogSections } from './release-utils.mjs';
+
 const DEFAULT_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const DEFAULT_REPO = 'anderson-spider/spider-antigravity-mods';
 const DEFAULT_PLUGINS_DIR = join(DEFAULT_ROOT, 'plugins');
-const SHA256_HEX_REGEX = /^[0-9a-f]{64}$/i;
 const ZIP_ARTIFACT_REGEX = /^([a-z0-9][a-z0-9-]*?)-(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)\.zip$/;
 const MAX_RELEASE_NOTES_CHARS = 1000;
-
-function compareSemver(a, b) {
-  const parse = (v) => {
-    const [core, pre] = v.split('-', 2);
-    const nums = core.split('.').map((n) => Number.parseInt(n, 10));
-    return { nums, pre: pre ?? '' };
-  };
-  const pa = parse(a);
-  const pb = parse(b);
-  for (let i = 0; i < 3; i += 1) {
-    if (pa.nums[i] !== pb.nums[i]) return pa.nums[i] - pb.nums[i];
-  }
-  if (pa.pre === pb.pre) return 0;
-  if (!pa.pre) return 1;
-  if (!pb.pre) return -1;
-  return pa.pre < pb.pre ? -1 : 1;
-}
 
 function truncateSafeText(text, maxChars = MAX_RELEASE_NOTES_CHARS) {
   if (text.length <= maxChars) return text;
@@ -72,33 +56,7 @@ function markdownSectionToPlainText(markdown) {
  * `## ` section if not found) from CHANGELOG.md and normalizes it to plain text.
  */
 export function extractReleaseNotes(changelogContent, targetVersion) {
-  const lines = changelogContent.split(/\r?\n/);
-  const sections = [];
-  let current = null;
-  let inFence = false;
-
-  for (const line of lines) {
-    if (/^\s*```/.test(line)) {
-      inFence = !inFence;
-      if (current) current.lines.push(line);
-      continue;
-    }
-    if (!inFence) {
-      const headingMatch = line.match(/^\s*##\s+(.+?)\s*$/);
-      if (headingMatch) {
-        const tokenMatch = headingMatch[1].match(/^\[?([^\]\s(]+)\]?(?:\s|\(|$)/);
-        current = {
-          version: tokenMatch ? tokenMatch[1] : headingMatch[1],
-          lines: [],
-        };
-        sections.push(current);
-        continue;
-      }
-    }
-    if (current) {
-      current.lines.push(line);
-    }
-  }
+  const sections = splitChangelogSections(changelogContent);
 
   if (sections.length === 0) return '';
   const chosen =
@@ -137,9 +95,8 @@ function loadArtifactsEntries(artifactsDir, repo) {
     if (!existsSync(shaFilePath)) {
       throw new Error(`Missing checksum file for ${zipName}: ${shaFilePath}`);
     }
-    const shaContent = readFileSync(shaFilePath, 'utf8').trim();
-    const shaMatch = shaContent.match(/^([0-9a-f]{64})(?:\s|$)/i);
-    if (!shaMatch) {
+    const sha256 = parseSha256File(readFileSync(shaFilePath, 'utf8'));
+    if (!sha256) {
       throw new Error(`Invalid SHA-256 format in ${shaFilePath}`);
     }
 
@@ -155,7 +112,7 @@ function loadArtifactsEntries(artifactsDir, repo) {
       tag,
       downloadUrl: `https://github.com/${repo}/releases/download/${tag}/${zipName}`,
       releaseUrl: `https://github.com/${repo}/releases/tag/${tag}`,
-      sha256: shaMatch[1].toLowerCase(),
+      sha256,
     });
   }
 

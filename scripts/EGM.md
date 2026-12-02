@@ -2,8 +2,8 @@
 
 ## Overview
 
-These Node ESM scripts check version consistency, package each plugin into a release zip, build the marketplace
-catalog JSON, and render the static catalog site. They use only Node built-ins (and the `zip` CLI). Each script can
+These Node ESM scripts check version consistency and the `EGM.md` contracts, package each plugin into a release zip,
+run the steps of the release workflow, build the marketplace catalog JSON, and render the static catalog site. They use only Node built-ins (and the `zip` CLI). Each script can
 run as a CLI or be imported. The CLI runs only when `realpath(process.argv[1])` equals the module's own file, so
 importing a script has no side effects.
 
@@ -11,29 +11,30 @@ Callers:
 
 - Root `package.json`:
   - `check:versions` runs `node scripts/check-versions.mjs`.
+  - `check:egm` runs `node scripts/check-egm.mjs`.
   - `build:site` runs `node scripts/build-site.mjs --local --out-dir _site`.
   - `test:scripts` runs `node --test 'scripts/tests/*.test.mjs'`.
+- `.github/workflows/egm.yml` runs `node scripts/check-egm.mjs` on every pull request and on pushes to `main`.
 - `.github/workflows/ci.yml`:
   - Runs `pnpm check`.
   - Runs `package-plugin.mjs <plugin> --out-dir /tmp/ci-packages --json` for each plugin.
   - Runs `build-catalog.mjs --artifacts-dir ...`, then `build-site.mjs --out-dir ... --plugins-dir plugins`. Neither
     step passes `--repo`, so both rely on the hardcoded `DEFAULT_REPO` slug.
 - `.github/workflows/release.yml`:
-  - Triggers: tags matching one of four hardcoded prefixes (`claude-agent-v*`, `gitlab-v*`, `sonarqube-v*`,
-    `usage-monitor-v*`), so a new plugin needs a workflow edit; and `workflow_dispatch` with `plugin` and
-    `rebuild_pages_only` inputs.
-  - The `release` job runs `pnpm check:versions` and
-    `package-plugin.mjs "$PLUGIN" --out-dir dist --tag "$TAG" --repo "$REPO" --json`.
-  - A separate `build-pages` job runs
+  - Triggers: any tag matching `*-v[0-9]*`, and `workflow_dispatch` with `plugin` and `rebuild_pages_only` inputs.
+  - The `release` job runs `release-workflow.mjs resolve-target`, `pnpm check:versions`,
+    `package-plugin.mjs "$PLUGIN" --out-dir dist --tag "$TAG" --repo "$REPO" --json`,
+    `release-workflow.mjs package-outputs`, and `release-workflow.mjs release-notes` for the GitHub Release body.
+  - A separate `build-pages` job runs `release-workflow.mjs collect-releases --out <releases.json>`, then
     `build-catalog.mjs --input <releases.json> --out-dir _site --repo "$REPO" --plugins-dir plugins`, then
     `build-site.mjs --out-dir _site --repo "$REPO" --plugins-dir plugins`. It also runs when the `release` job is
     skipped (`rebuild_pages_only`).
-  - The workflow duplicates some script logic inline: it has its own `compareSemver` and `.sha256` parsing to collect
-    releases. Its GitHub Release body comes from a separate changelog extractor that keeps raw
-    Markdown, does not truncate, and falls back to ``Release `<tag>`.``. The `updates.json` `releaseNotes` come from
-    `extractReleaseNotes` instead, so the two release-note texts can differ.
+  - The workflow has no inline Node code. The GitHub Release body keeps raw Markdown, is not truncated, and falls
+    back to ``Release `<tag>`.``; the `updates.json` `releaseNotes` are the same CHANGELOG section as plain text,
+    because both split the CHANGELOG with `splitChangelogSections`.
 
-`build-site.mjs` imports `extractReleaseNotes` from `build-catalog.mjs`. It also consumes the static assets in
+`build-site.mjs` imports `extractReleaseNotes` from `build-catalog.mjs`. `build-catalog.mjs` and `release-workflow.mjs`
+import their shared helpers from `release-utils.mjs`, which imports `SEMVER_REGEX` from `check-versions.mjs`. It also consumes the static assets in
 [`../site/EGM.md`](../site/EGM.md).
 
 ## Interface
@@ -64,6 +65,33 @@ Callers:
   - `buildCatalog({ inputPath, artifactsDir, outDir, repo, pluginsDir, updatedAt })` returns
     `{ marketplacePath, updatesPath, marketplace, updates }` [build-catalog.mjs:buildCatalog].
   - `extractReleaseNotes(changelog, version?)` returns plain text [build-catalog.mjs:extractReleaseNotes].
+- **`release-utils.mjs`** (library only, no CLI):
+  - `RELEASE_TAG_REGEX`, `PLUGIN_NAME_REGEX`, `SHA256_HEX_REGEX` [release-utils.mjs:RELEASE_TAG_REGEX]
+    [release-utils.mjs:PLUGIN_NAME_REGEX] [release-utils.mjs:SHA256_HEX_REGEX].
+  - `parseReleaseTag(tag)` returns `{ plugin, version }` or `null` [release-utils.mjs:parseReleaseTag].
+  - `isReleaseVersion(version)` tests `SEMVER_REGEX` [release-utils.mjs:isReleaseVersion].
+  - `compareSemver(a, b)` returns a negative, zero or positive number [release-utils.mjs:compareSemver].
+  - `parseSha256File(text)` returns the lower-cased digest or `null` [release-utils.mjs:parseSha256File].
+  - `splitChangelogSections(changelog)` returns `[{ version, lines }]` [release-utils.mjs:splitChangelogSections].
+  - `extractChangelogSection(changelog, version)` returns the raw Markdown of exactly that version, or `''`
+    [release-utils.mjs:extractChangelogSection].
+- **`release-workflow.mjs`** (CLI commands `resolve-target`, `package-outputs`, `release-notes`,
+  `collect-releases`) [release-workflow.mjs:runCli]:
+  - `resolveReleaseTarget({ eventName, refName, inputPlugin, rootDir })` returns
+    `{ plugin, version, tag, hasBuildUi }` [release-workflow.mjs:resolveReleaseTarget].
+  - `buildReleaseNotes({ changelogContent, plugin, version, tag, sha256 })` returns the Release body
+    [release-workflow.mjs:buildReleaseNotes].
+  - `releaseCandidates(pluginName, releases)` returns `[{ tag, version }]`, newest first
+    [release-workflow.mjs:releaseCandidates].
+  - `collectLatestReleases({ pluginNames, hashDir, gh, log })` returns the `--input` entries for
+    `build-catalog.mjs` [release-workflow.mjs:collectLatestReleases].
+- **`check-egm.mjs`**:
+  - `checkEgmContracts({ rootDir })` returns `{ ok, files, citations, errors: string[] }`
+    [check-egm.mjs:checkEgmContracts].
+  - `checkContractFile(filePath, { rootDir })` returns `{ citations, errors }` [check-egm.mjs:checkContractFile].
+  - `findContractFiles(rootDir)` returns the sorted `EGM.md` paths [check-egm.mjs:findContractFiles].
+  - `citationSymbolParts(symbol)` splits a citation symbol on `.`, `#` and `/` [check-egm.mjs:citationSymbolParts].
+  - `CONTRACT_FILENAME` [check-egm.mjs:CONTRACT_FILENAME].
 - **`build-site.mjs`**:
   - `buildSite({ outDir, repo, pluginsDir, siteDir, local, updatedAt })` returns
     `{ indexPath, pluginsCount, plugins }` [build-site.mjs:buildSite].
@@ -76,6 +104,10 @@ Callers:
 Flags that take a value accept both `--flag value` and `--flag=value`.
 
 - **`check-versions.mjs`**: `--help`/`-h` and `--root <dir>` [check-versions.mjs:parseArgs].
+- **`check-egm.mjs`**: `--help`/`-h` and `--root <dir>` [check-egm.mjs:parseArgs].
+- **`release-workflow.mjs`**: a command (`resolve-target`, `package-outputs`, `release-notes`, `collect-releases`)
+  plus its options and `--root <dir>`. An unknown command or argument, or a missing value, throws
+  [release-workflow.mjs:runCli] [release-workflow.mjs:parseOptions].
 - **`package-plugin.mjs`**: the positional `<plugin-name>` plus `--help`/`-h`, `--json`, `--out-dir`, `--tag`, `--repo`
   and `--root` [package-plugin.mjs:parseArgs].
 - **`build-catalog.mjs`**: `--help`/`-h`, `--input`, `--artifacts-dir`, `--out-dir`, `--repo` and `--plugins-dir`
@@ -105,7 +137,8 @@ Arguments are rejected in these cases:
 ### Exit codes
 
 Every CLI exits 0 on success and on `--help`, and exits 1 on any thrown error. `check-versions.mjs` also exits 1 when
-`ok` is false [check-versions.mjs:isMainModule] [package-plugin.mjs:isMainModule] [build-catalog.mjs:isMainModule]
+`ok` is false, and `check-egm.mjs` exits 1 when any contract has an error [check-versions.mjs:isMainModule]
+[check-egm.mjs:isMainModule] [release-workflow.mjs:isMainModule] [package-plugin.mjs:isMainModule] [build-catalog.mjs:isMainModule]
 [build-site.mjs:isMainModule].
 
 ## Invariants
@@ -154,8 +187,8 @@ Every CLI exits 0 on success and on `--help`, and exits 1 on any thrown error. `
 - Pass exactly one of `--input` or `--artifacts-dir`. `--out-dir` is required, and `repo` must be an `owner/repo` slug
   [build-catalog.mjs:buildCatalog].
 - **`--artifacts-dir` mode.** Artifact names must match `ZIP_ARTIFACT_REGEX` (`<name>-<semver>.zip`), and each zip
-  needs a sibling `.sha256` file. That file is parsed with an inline `/^([0-9a-f]{64})(?:\s|$)/i` match (not
-  `SHA256_HEX_REGEX`) and the hash is lower-cased. The tag is generated as `<name>-v<version>`, and the URLs as
+  needs a sibling `.sha256` file. That file is read with `parseSha256File`, which lower-cases the hash
+  [release-utils.mjs:parseSha256File]. The tag is generated as `<name>-v<version>`, and the URLs as
   `https://github.com/<repo>/releases/download/<tag>/<zip>` and `https://github.com/<repo>/releases/tag/<tag>`
   [build-catalog.mjs:ZIP_ARTIFACT_REGEX] [build-catalog.mjs:loadArtifactsEntries].
 - **`--input` mode.** The file must be a JSON array of objects, each with non-empty string `name`, `version`, `tag`,
@@ -163,7 +196,7 @@ Every CLI exits 0 on success and on `--help`, and exits 1 on any thrown error. `
   `version` are not checked [build-catalog.mjs:loadReleaseJsonEntries] [build-catalog.mjs:SHA256_HEX_REGEX].
 - Only `--artifacts-dir` mode keeps just the highest version per plugin name (by `compareSemver`). `--input` entries are
   not de-duplicated: a repeated name produces two `marketplace.json` entries, and the last one wins in `updates.json`.
-  Entries are sorted by name in code-unit order [build-catalog.mjs:compareSemver] [build-catalog.mjs:buildCatalog].
+  Entries are sorted by name in code-unit order [release-utils.mjs:compareSemver] [build-catalog.mjs:buildCatalog].
 - Every entry needs a non-empty `description` in `plugins/<name>/plugin.json` [build-catalog.mjs:buildCatalog].
 - Release notes come from the matching `CHANGELOG.md` section, converted to plain text and cut at
   `MAX_RELEASE_NOTES_CHARS = 1000` with an ellipsis [build-catalog.mjs:extractReleaseNotes]
@@ -173,6 +206,19 @@ Every CLI exits 0 on success and on `--help`, and exits 1 on any thrown error. `
 - `updates.json` has the shape `{ schemaVersion: 1, updatedAt, repository, plugins: { <name>: { version, tag,
   releaseUrl, downloadUrl, sha256, releaseNotes } } }`. `marketplace.json` has the shape `{ name, owner, plugins:
   [{ name, version, description, source: { url, sha256 } }] }` [build-catalog.mjs:buildCatalog].
+
+### Release workflow (`release-workflow.mjs`)
+
+- A tag push releases only a tag that matches `RELEASE_TAG_REGEX` for an existing `plugins/<plugin>/plugin.json`
+  whose `version` equals the tag version. A dispatch needs a `plugin` input matching `PLUGIN_NAME_REGEX` and
+  releases the manifest version [release-workflow.mjs:resolveReleaseTarget].
+- The Release body is the CHANGELOG section of exactly the released version, never another version's notes;
+  without one it is ``Release `<tag>`.``. The SHA-256 line is always appended [release-workflow.mjs:buildReleaseNotes]
+  [release-utils.mjs:extractChangelogSection].
+- `collect-releases` skips drafts and prereleases, keeps the newest release per plugin that has both
+  `<name>-<version>.zip` and its `.sha256`, and throws when that `.sha256` holds no digest
+  [release-workflow.mjs:collectLatestReleases] [release-workflow.mjs:releaseCandidates].
+- A CHANGELOG heading inside a fenced code block never starts a section [release-utils.mjs:splitChangelogSections].
 
 ### Site (`build-site.mjs`)
 
@@ -226,10 +272,22 @@ Every CLI exits 0 on success and on `--help`, and exits 1 on any thrown error. `
   - Copies the `site/` assets and writes `index.html` [build-site.mjs:buildSite].
   - The generated page loads Google Fonts from an external host [build-site.mjs:renderHtmlDocument].
 
+- **`check-egm.mjs`** reads files only: every `EGM.md` outside hidden, `node_modules`, `dist` and `_site` folders,
+  plus each cited file. It writes the error list to stderr [check-egm.mjs:findContractFiles]
+  [check-egm.mjs:isMainModule].
+- **`release-workflow.mjs`**:
+  - Appends `key=value` lines to `$GITHUB_OUTPUT`, or prints them when it is unset [release-workflow.mjs:writeOutputs].
+  - `release-notes` writes the `--out` file [release-workflow.mjs:runCli].
+  - `collect-releases` runs `gh release list`, `gh release view` and `gh release download` (network, uses
+    `GH_TOKEN`), writes the `.sha256` assets under `--hash-dir/<name>/`, and writes the `--out` JSON
+    [release-workflow.mjs:collectLatestReleases].
+
 ## Verification
 
 - Run: `pnpm test:scripts`
 - Run: `pnpm check:versions`
+- Run: `pnpm check:egm`
+- Release dry run (read-only GitHub calls): `node scripts/release-workflow.mjs collect-releases --out /tmp/releases.json --hash-dir /tmp/release-hashes`
 - Smoke run (outputs go outside the repository):
   - `node scripts/package-plugin.mjs <name> --out-dir /tmp/pkg-check --json`
   - `node scripts/build-catalog.mjs --artifacts-dir /tmp/pkg-check --out-dir /tmp/catalog-check`
