@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.3 - 2026-12-02
+
+- Stop the dashboard from replacing a state file it could not read: when `dashboard-state.json` exists but the read fails (for example a permission error), saving preferences, a view, a viewed mark, or a repo now fails with `Could not read dashboard-state.json (<code>); nothing was saved.` and the file stays as it was. Before, the store fell back to the default state and the save wrote that over the saved views, repos, and viewed marks. Reads keep answering from the last state held in memory.
+- Keep the newest viewed files when an MR passes the 1,000 viewed-paths cap. The store kept the first 1,000 and dropped the path that was just marked, so the mark seemed not to stick.
+- Remove a misplaced JSDoc line above the helper re-exports in `server/run.ts`. Comment-only.
+
 ## 0.8.2 - 2026-12-02
 
 - Correct the stale header and JSDoc in `server/schema.ts`: they pointed to files that do not exist in this repository (`register.tsx`, `hooks/schema.ts`, `scripts/plugin-template/hooks/schema.ts.tmpl`, `scripts/check-consistency.mjs`, `types/index.d.ts`) and to a `McpToolInputs` type that is really `ToolInputs` in `server/inputs.ts`. Comment-only change; the compiled behavior is unchanged.

@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.7.1] - 2026-12-02
+
+### Fixed
+
+- **Stalled streaming after switching sessions:** The view allows two event polls at a time, one per session (or the catalog). After a switch, the old session's long poll could still be waiting, and the new session's next poll was refused until that old poll ended (up to 25 seconds), so its messages arrived in bursts. A poll is now admitted as soon as the previous poll for the same session has returned (`ui/src/bridge.ts`).
+- **State file replaced after a failed read:** When `claude-agent-state.json` existed but could not be read (for example a permission error), the store fell back to an empty state and the next save wrote that over the saved sessions and settings. A save now fails with `Could not read claude-agent-state.json (<code>); nothing was saved.` and leaves the file as it was; reads keep answering from the last state held in memory (`server/store.ts`).
+
+### Changed
+
+- Removed an unreachable branch in the diff builder (`ui/src/lib/diff.ts`) and corrected a comment in `server/fs-helpers.ts`. No behavior change.
+
 ## [0.7.0] - 2026-12-01
 
 ### Changed

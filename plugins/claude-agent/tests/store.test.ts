@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdtemp, readdir, rm, stat, writeFile } from 'node:fs/promises'
+import { chmod, mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
@@ -121,4 +121,28 @@ test('store defaults to auto mode, opus model, and high effort, and sanitizes le
   assert.equal(updated.preferences.defaultModeId, 'auto')
   assert.equal(updated.preferences.defaultModelId, 'sonnet')
   assert.equal(updated.preferences.defaultEffort, 'low')
+})
+
+test('store refuses to save, and keeps the file, when the state file exists but cannot be read', async t => {
+  // root reads a mode-000 file, so the unreadable-file case cannot be set up
+  if (process.getuid?.() === 0) return t.skip('running as root')
+  const dir = await mkdtemp(join(tmpdir(), 'claude-agent-store-unreadable-'))
+  const statePath = join(dir, 'claude-agent-state.json')
+  t.after(async () => {
+    await chmod(statePath, 0o600).catch(() => undefined)
+    await rm(dir, { recursive: true, force: true })
+  })
+
+  await createStore(dir).recordCwd('/tmp/keep-me')
+  const before = await readFile(statePath, 'utf8')
+  await chmod(statePath, 0o000)
+
+  const store = createStore(dir)
+  await assert.rejects(store.recordCwd('/tmp/other'), /claude-agent-state\.json/)
+  // Reads still answer, with defaults, because this process never read the file.
+  assert.deepEqual((await store.load()).recentCwds, [])
+
+  await chmod(statePath, 0o600)
+  assert.equal(await readFile(statePath, 'utf8'), before)
+  assert.deepEqual((await createStore(dir).load()).recentCwds, ['/tmp/keep-me'])
 })

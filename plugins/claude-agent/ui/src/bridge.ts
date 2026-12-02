@@ -7,6 +7,7 @@ import { pathToFileUri } from './lib/triggers.ts'
 const MAX_TOTAL_IN_FLIGHT = 4
 const RESERVED_POLL_SLOTS = 1
 const MAX_INTERACTIVE_IN_FLIGHT = MAX_TOTAL_IN_FLIGHT - RESERVED_POLL_SLOTS
+const MAX_POLLS_IN_FLIGHT = 2
 const ToggleAuxPaneResult = z.object({ isError: z.boolean().optional() }).passthrough()
 
 export type ToolCallResponse<T = Record<string, unknown>> = {
@@ -26,8 +27,8 @@ export class ServerBridge {
   private readonly clientId: string
   private interactiveActive = 0
   private readonly interactiveQueue: (() => void)[] = []
-  private pollInFlightCount = 0
-  private activePollSessionId: string | null = null
+  // Keys (`sessionId`, or `__catalog__`) of the polls in flight: at most one poll per key.
+  private readonly pollKeysInFlight = new Set<string>()
 
   constructor(app: App) {
     this.app = app
@@ -53,7 +54,7 @@ export class ServerBridge {
   private canAcquireInteractive(): boolean {
     return (
       this.interactiveActive < MAX_INTERACTIVE_IN_FLIGHT &&
-      this.interactiveActive + this.pollInFlightCount < MAX_TOTAL_IN_FLIGHT
+      this.interactiveActive + this.pollKeysInFlight.size < MAX_TOTAL_IN_FLIGHT
     )
   }
 
@@ -113,13 +114,13 @@ export class ServerBridge {
   }): Promise<ToolCallResponse<T>> {
     const pollKey = args.sessionId ?? '__catalog__'
     if (
-      (this.pollInFlightCount > 0 && (this.activePollSessionId === pollKey || this.pollInFlightCount >= 2)) ||
-      this.interactiveActive + this.pollInFlightCount >= MAX_TOTAL_IN_FLIGHT
+      this.pollKeysInFlight.has(pollKey) ||
+      this.pollKeysInFlight.size >= MAX_POLLS_IN_FLIGHT ||
+      this.interactiveActive + this.pollKeysInFlight.size >= MAX_TOTAL_IN_FLIGHT
     ) {
       return { ok: false, text: 'Poll already active' }
     }
-    this.pollInFlightCount++
-    this.activePollSessionId = pollKey
+    this.pollKeysInFlight.add(pollKey)
     try {
       const result = await this.app.callServerTool({
         name: 'claude_ui_poll',
@@ -144,8 +145,7 @@ export class ServerBridge {
     } catch (err) {
       return { ok: false, text: err instanceof Error ? err.message : String(err) }
     } finally {
-      this.pollInFlightCount = Math.max(0, this.pollInFlightCount - 1)
-      if (this.pollInFlightCount === 0) this.activePollSessionId = null
+      this.pollKeysInFlight.delete(pollKey)
       this.drainInteractiveQueue()
     }
   }

@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.2.8 - 2026-12-02
+
+### Fixed
+
+- **Compare Legend Kept the Old Model Names (`ui/dashboard/components/charts/SessionStepCharts.js`):** In the Steps view fit chart, with two or more models selected, changing the model display mode (short name, upstream ID) updated the hover tooltip but left the legend with the previous names until the data, the metric, or the window width changed. The legend now follows the setting at once.
+
 ## 2.2.7 - 2026-12-02
 
 ### Fixed

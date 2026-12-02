@@ -231,20 +231,30 @@ export function createStore(dataDir?: string): Store {
   let memory: StoreData | undefined
   let queue: Promise<void> = Promise.resolve()
 
-  async function readDisk(): Promise<StoreData> {
+  /**
+   * Reads the state file. A missing file is the default state and an unparsable one is set aside as `.corrupt-<ms>`.
+   * Any other read failure (permissions, too many open files) leaves the file alone: a read answers with the last
+   * state this process knows, and a read made to save (`forWrite`) throws, so the save cannot replace a file it
+   * never read.
+   */
+  async function readDisk(forWrite = false): Promise<StoreData> {
     if (!filePath) {
       if (!memory) memory = defaultStoreData()
       return memory
     }
+    let raw: string
     try {
-      const raw = await readFile(filePath, 'utf8')
-      try {
-        memory = sanitizeStore(JSON.parse(raw))
-      } catch {
-        await rename(filePath, `${filePath}.corrupt-${Date.now()}`).catch(() => undefined)
-        memory = defaultStoreData()
-      }
+      raw = await readFile(filePath, 'utf8')
+    } catch (err) {
+      const code = (err as NodeJS.ErrnoException | undefined)?.code
+      if (code === 'ENOENT') memory = defaultStoreData()
+      else if (forWrite) throw new Error(`Could not read claude-agent-state.json (${code ?? 'read error'}); nothing was saved.`)
+      return memory ?? defaultStoreData()
+    }
+    try {
+      memory = sanitizeStore(JSON.parse(raw))
     } catch {
+      await rename(filePath, `${filePath}.corrupt-${Date.now()}`).catch(() => undefined)
       memory = defaultStoreData()
     }
     return memory
@@ -261,7 +271,7 @@ export function createStore(dataDir?: string): Store {
 
   function enqueue(mutator: (current: StoreData) => StoreData): Promise<StoreData> {
     const task = queue.then(async () => {
-      const current = await readDisk()
+      const current = await readDisk(true)
       const next = sanitizeStore(mutator(current))
       await writeDisk(next)
       return next

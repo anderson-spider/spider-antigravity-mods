@@ -73,7 +73,6 @@ export async function resolveEnv(deps: Deps, options: Options): Promise<Resolved
   return { tokens, ...(workspace ? { workspace } : {}) }
 }
 
-/** Validates a GitLab host name (without scheme or path), returning normalized lowercase or undefined. */
 export { hostName, projectPath, errorText, parseRemote, sshHostname, locate }
 
 /** A tool: what it answers for its input, through the context of its call. */

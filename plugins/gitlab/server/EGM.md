@@ -148,10 +148,11 @@ main.ts (stdio, argv, env)
   [dashboard.ts:listHostGraphql] [dashboard.ts:MULTI_REPO_BATCH_SIZE] [dashboard.ts:MULTI_REPO_CONCURRENCY] [dashboard.ts:buildUserListQuery] [dashboard.ts:buildProjectListQuery] [dashboard.ts:listHostRest] [dashboard.ts:listHostProjectsMulti]
 - Child processes time out after 10,000 ms for `git`, 5,000 ms for `ssh`, and 60,000 ms for worktree `gitAt`, each with a 4 MiB `maxBuffer`. A process that cannot start or times out resolves with a non-zero exit code [node.ts:nodeDeps] [node.ts:gitAt] [node.ts:processRun].
 - Store limits and writes:
-  - At most 50 saved views, 50 repos, 500 MRs with viewed marks, and 1,000 viewed paths per MR. Viewed marks reset when the head SHA changes.
+  - At most 50 saved views, 50 repos, 500 MRs with viewed marks, and 1,000 viewed paths per MR; past the cap the oldest paths are dropped. Viewed marks reset when the head SHA changes.
   - `listWidthPct` is clamped to the range 22-70.
   - Writes are atomic: a temp file, then `rename`.
-  - Corrupt JSON is renamed to `.corrupt-<ms>`.
+  - Corrupt JSON is renamed to `.corrupt-<ms>`. A missing file is the default state.
+  - A file that exists but cannot be read (any read error other than `ENOENT`) is left alone: reads answer from the last state held in memory, and a mutation rejects with `Could not read dashboard-state.json (<code>); nothing was saved.` instead of writing over the file.
 
   [store.ts:MAX_VIEWS] [store.ts:MAX_VIEWED_MRS] [store.ts:clampWidth] [store.ts:createStore] [store.ts:setFileViewed]
 - Worktree rules:

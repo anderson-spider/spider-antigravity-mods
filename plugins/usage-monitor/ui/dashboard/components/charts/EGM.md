@@ -31,7 +31,7 @@ Factory-based SVG charts for the dashboard. Each factory returns `{ el, update, 
   - `cache` (fit chart only) needs a non-compaction step with finite `cacheHitPct >= 0`.
   - Line chart: invalid steps are left out of the line and area paths but keep their x position and stay hoverable (the tooltip shows `t('chart.step.excluded')`). In single-series mode each one also gets an `is-skipped` dot at the baseline, only when there are `<= 64` points. Multi-compare draws nothing for them.
   - Fit chart: invalid steps are skipped.
-- `[SessionStepCharts.js:lastSig]` The SVG, axes and legend are rebuilt only when the signature changes. The signature covers locale, view width, metric, keys, colours and per-point values. A resize clears it.
+- `[SessionStepCharts.js:lastSig]` The SVG, axes and legend are rebuilt only when the signature changes. The signature covers locale, view width, metric, keys, colours and per-point values, plus each series' display label in the fit chart's multi-compare mode. A resize clears it.
 - `[SessionStepCharts.js:showOlsRef]` In the fit chart, a confidence band needs at least 3 samples in its series. The OLS reference line and its legend entry appear only in single-series mode with at least 6 samples; multi-compare never draws it.
 - `[SessionStepCharts.js:globalX]` Fit-chart x is `stepIndex` (or the position + 1 when `showAgentPrefix` is set), forced strictly increasing; invalid steps still advance it. `[SessionStepCharts.js:reusePublicationFit]` Fits are cached per series key and reused while `xs` and `ys` are unchanged.
 - `[SessionStepCharts.js:binCounts]` Above 200 samples, normal scatter dots are binned (at most 6 per bin). Anomaly dots are never deduplicated.

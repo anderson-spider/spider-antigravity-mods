@@ -15,9 +15,6 @@ export function computeLineDiff(oldText: string | undefined, newText: string): D
   if (oldLines.length === 0) {
     return newLines.map((text, idx) => ({ type: 'add', newLine: idx + 1, text }))
   }
-  if (newLines.length === 0) {
-    return oldLines.map((text, idx) => ({ type: 'del', oldLine: idx + 1, text }))
-  }
 
   // Trim common prefix & suffix first so large files with small edits stay O(editedLines).
   let prefix = 0
@@ -39,9 +36,7 @@ export function computeLineDiff(oldText: string | undefined, newText: string): D
 
   const out: DiffLine[] = []
   const ctxStart = Math.max(0, prefix - 3)
-  if (ctxStart > 0) {
-    // Keep at most 3 leading context lines
-  }
+  // Keep at most 3 leading context lines
   for (let i = ctxStart; i < prefix; i++) {
     out.push({ type: 'ctx', oldLine: i + 1, newLine: i + 1, text: oldLines[i]! })
   }

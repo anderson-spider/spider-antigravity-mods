@@ -2182,7 +2182,7 @@ export function createModelFitChart() {
         seriesList
           .map(
             (s) =>
-              `${s.key}:${s.colorVar}:` +
+              `${s.key}:${s.label}:${s.colorVar}:` +
               s.samples
                 .map(
                   (p) =>
