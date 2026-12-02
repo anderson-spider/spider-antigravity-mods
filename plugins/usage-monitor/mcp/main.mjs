@@ -65,11 +65,7 @@ function safeWriteStdout(line) {
 
 const mcp = createMcpServer({
   write: safeWriteStdout,
-  dispatchApi: (pathname, method, data) =>
-    dispatchBridgeApiRequest(pathname, method, data, {
-      // Never terminate the stdio MCP process on bundle mtime drift.
-      onRestart: () => {},
-    }),
+  dispatchApi: (pathname, method, data) => dispatchBridgeApiRequest(pathname, method, data),
   readDashboardHtml: createCachedHtmlReader(Promise.resolve(initialDashboardHtml), () =>
     readFile(DASHBOARD_HTML_PATH, 'utf8')
   ),
@@ -161,12 +157,7 @@ setImmediate(() => {
     if (!enabled || !lsDiscovered) return;
 
     snapshotRefreshInFlight = true;
-    void dispatchBridgeApiRequest(
-      '/api/telemetry',
-      'GET',
-      { range: 'today', stepDetails: 'display' },
-      { onRestart: () => {} }
-    )
+    void dispatchBridgeApiRequest('/api/telemetry', 'GET', { range: 'today', stepDetails: 'display' })
       .catch(() => {})
       .finally(() => {
         snapshotRefreshInFlight = false;

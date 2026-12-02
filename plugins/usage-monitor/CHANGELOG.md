@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.2.4 - 2026-12-02
+
+### Removed
+
+- **Unused LS Model Catalog (`backend/ls-rpc.mjs`):** Removed `getContextModelCatalog()` and its 30 s `GetAvailableModels` cache, which no module called.
+- **Ignored `onRestart` Option (`mcp/main.mjs`):** `main.mjs` no longer passes an `{ onRestart }` argument to `dispatchBridgeApiRequest`, which never read it.
+- **Endpoint Switch Reset (`ui/dashboard/store/telemetryStore.js`):** Removed the uncalled `resetTelemetryForEndpointSwitch()` and the `endpointSwitchEpoch` checks it fed, left over from the removed remote endpoint support. Request sequence numbers still discard stale responses.
+
 ## 2.2.3 - 2026-12-02
 
 ### Fixed
