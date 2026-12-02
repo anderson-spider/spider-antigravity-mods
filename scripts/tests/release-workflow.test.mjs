@@ -1,0 +1,257 @@
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+import { afterEach, describe, it } from 'node:test';
+import { fileURLToPath } from 'node:url';
+
+import {
+  compareSemver,
+  extractChangelogSection,
+  parseReleaseTag,
+  parseSha256File,
+  splitChangelogSections,
+} from '../release-utils.mjs';
+import {
+  buildReleaseNotes,
+  collectLatestReleases,
+  releaseCandidates,
+  resolveReleaseTarget,
+} from '../release-workflow.mjs';
+
+const SCRIPT = resolve(dirname(fileURLToPath(import.meta.url)), '../release-workflow.mjs');
+const SHA_A = 'a'.repeat(64);
+const SHA_B = 'B'.repeat(64);
+const tempDirs = [];
+
+function makeDir() {
+  const dir = mkdtempSync(join(tmpdir(), 'release-workflow-'));
+  tempDirs.push(dir);
+  return dir;
+}
+
+function writeFile(filePath, content) {
+  mkdirSync(dirname(filePath), { recursive: true });
+  writeFileSync(filePath, content, 'utf8');
+}
+
+function makeRepo() {
+  const root = makeDir();
+  writeFile(join(root, 'plugins/alpha/plugin.json'), JSON.stringify({ name: 'alpha', version: '1.2.3' }));
+  writeFile(join(root, 'plugins/alpha/package.json'), JSON.stringify({ scripts: { 'build:ui': 'vite build' } }));
+  writeFile(join(root, 'plugins/beta/plugin.json'), JSON.stringify({ name: 'beta', version: '0.1.0-rc.1' }));
+  return root;
+}
+
+afterEach(() => {
+  while (tempDirs.length > 0) rmSync(tempDirs.pop(), { recursive: true, force: true });
+});
+
+describe('release-utils.mjs', () => {
+  it('parses release tags', () => {
+    assert.deepEqual(parseReleaseTag('usage-monitor-v2.2.5'), { plugin: 'usage-monitor', version: '2.2.5' });
+    assert.deepEqual(parseReleaseTag('beta-v0.1.0-rc.1'), { plugin: 'beta', version: '0.1.0-rc.1' });
+    assert.equal(parseReleaseTag('v1.0.0'), null);
+    assert.equal(parseReleaseTag('alpha-v1.0'), null);
+    assert.equal(parseReleaseTag('Alpha-v1.0.0'), null);
+    assert.equal(parseReleaseTag(undefined), null);
+  });
+
+  it('orders versions with releases above their prereleases', () => {
+    const sorted = ['1.0.0', '1.10.0', '1.2.0', '1.2.0-rc.1', '0.9.9'].sort(compareSemver);
+    assert.deepEqual(sorted, ['0.9.9', '1.0.0', '1.2.0-rc.1', '1.2.0', '1.10.0']);
+    assert.equal(compareSemver('2.0.0', '2.0.0'), 0);
+  });
+
+  it('reads sha256 assets with or without a file name', () => {
+    assert.equal(parseSha256File(`${SHA_B}  beta-0.1.0.zip\n`), 'b'.repeat(64));
+    assert.equal(parseSha256File(`${SHA_A}\n`), SHA_A);
+    assert.equal(parseSha256File('not-a-digest'), null);
+    assert.equal(parseSha256File(`${SHA_A}x`), null);
+    assert.equal(parseSha256File(''), null);
+  });
+
+  it('extracts only the exact CHANGELOG section, as Markdown, ignoring fenced headings', () => {
+    const changelog = [
+      '# Changelog',
+      '',
+      '## [2.0.0] - 2026-02-01',
+      '',
+      '### Fixed',
+      '',
+      '- **Bold** fix.',
+      '```md',
+      '## 9.9.9 is not a heading here',
+      '```',
+      '',
+      '## 1.0.0 (2026-01-01)',
+      '',
+      '- First.',
+      '',
+    ].join('\n');
+    assert.deepEqual(
+      splitChangelogSections(changelog).map((s) => s.version),
+      ['2.0.0', '1.0.0']
+    );
+    assert.equal(
+      extractChangelogSection(changelog, '2.0.0'),
+      '### Fixed\n\n- **Bold** fix.\n```md\n## 9.9.9 is not a heading here\n```'
+    );
+    assert.equal(extractChangelogSection(changelog, '1.0.0'), '- First.');
+    assert.equal(extractChangelogSection(changelog, '3.0.0'), '');
+  });
+});
+
+describe('release-workflow.mjs', () => {
+  it('resolves a tag push and checks the tag against plugin.json', () => {
+    const root = makeRepo();
+    assert.deepEqual(resolveReleaseTarget({ eventName: 'push', refName: 'alpha-v1.2.3', rootDir: root }), {
+      plugin: 'alpha',
+      version: '1.2.3',
+      tag: 'alpha-v1.2.3',
+      hasBuildUi: true,
+    });
+    assert.throws(
+      () => resolveReleaseTarget({ eventName: 'push', refName: 'alpha-1.2.3', rootDir: root }),
+      /does not match "<plugin>-v<semver>"/
+    );
+    assert.throws(
+      () => resolveReleaseTarget({ eventName: 'push', refName: 'alpha-v1.2.4', rootDir: root }),
+      /Tag version "1\.2\.4" does not match plugins\/alpha\/plugin\.json version "1\.2\.3"/
+    );
+    assert.throws(
+      () => resolveReleaseTarget({ eventName: 'push', refName: 'gamma-v1.0.0', rootDir: root }),
+      /Unknown plugin "gamma": missing plugins\/gamma\/plugin\.json/
+    );
+  });
+
+  it('resolves a manual dispatch from the plugin input', () => {
+    const root = makeRepo();
+    assert.deepEqual(
+      resolveReleaseTarget({ eventName: 'workflow_dispatch', inputPlugin: ' beta ', rootDir: root }),
+      { plugin: 'beta', version: '0.1.0-rc.1', tag: 'beta-v0.1.0-rc.1', hasBuildUi: false }
+    );
+    for (const inputPlugin of ['', '../alpha', 'Alpha']) {
+      assert.throws(
+        () => resolveReleaseTarget({ eventName: 'workflow_dispatch', inputPlugin, rootDir: root }),
+        /Provide a valid "plugin" input/
+      );
+    }
+  });
+
+  it('builds release notes from the matching section or a placeholder', () => {
+    const changelog = '# Changelog\n\n## 1.2.3\n\n- Fix **it**.\n\n## 1.2.2\n\n- Older.\n';
+    assert.equal(
+      buildReleaseNotes({ changelogContent: changelog, plugin: 'alpha', version: '1.2.3', tag: 'alpha-v1.2.3', sha256: SHA_A }),
+      `- Fix **it**.\n\n---\nSHA-256 (\`alpha-1.2.3.zip\`): \`${SHA_A}\``
+    );
+    assert.equal(
+      buildReleaseNotes({ changelogContent: changelog, plugin: 'alpha', version: '1.2.4', tag: 'alpha-v1.2.4', sha256: SHA_A }),
+      `Release \`alpha-v1.2.4\`.\n\n---\nSHA-256 (\`alpha-1.2.4.zip\`): \`${SHA_A}\``
+    );
+  });
+
+  it('lists a plugin release candidates newest first, ignoring other plugins and bad versions', () => {
+    const releases = [
+      { tagName: 'alpha-v1.0.0' },
+      { tagName: 'alpha-v1.10.0' },
+      { tagName: 'alpha-v1.2.0' },
+      { tagName: 'alpha-vnext' },
+      { tagName: 'alpha-ui-v9.0.0' },
+      { tagName: 'beta-v3.0.0' },
+      {},
+    ];
+    assert.deepEqual(
+      releaseCandidates('alpha', releases).map((c) => c.tag),
+      ['alpha-v1.10.0', 'alpha-v1.2.0', 'alpha-v1.0.0']
+    );
+  });
+
+  it('collects the newest release that has both assets, with its digest', () => {
+    const hashDir = makeDir();
+    const assets = {
+      'alpha-v1.1.0': [{ name: 'alpha-1.1.0.zip', url: 'https://example.com/a110.zip' }],
+      'alpha-v1.0.0': [
+        { name: 'alpha-1.0.0.zip', url: 'https://example.com/a100.zip' },
+        { name: 'alpha-1.0.0.zip.sha256', url: 'https://example.com/a100.sha' },
+      ],
+    };
+    const calls = [];
+    const gh = (args) => {
+      calls.push(args.slice(0, 2).join(' '));
+      if (args[1] === 'list') return JSON.stringify([{ tagName: 'alpha-v1.0.0' }, { tagName: 'alpha-v1.1.0' }]);
+      if (args[1] === 'view') {
+        return JSON.stringify({ tagName: args[2], url: `https://example.com/${args[2]}`, assets: assets[args[2]] });
+      }
+      if (args[1] === 'download') {
+        const dir = args[args.indexOf('--dir') + 1];
+        const pattern = args[args.indexOf('--pattern') + 1];
+        writeFile(join(dir, pattern), `${SHA_B}  alpha-1.0.0.zip\n`);
+        return '';
+      }
+      throw new Error(`unexpected gh ${args.join(' ')}`);
+    };
+    const logs = [];
+    const entries = collectLatestReleases({ pluginNames: ['alpha', 'beta'], hashDir, gh, log: (m) => logs.push(m) });
+    assert.deepEqual(entries, [
+      {
+        name: 'alpha',
+        version: '1.0.0',
+        tag: 'alpha-v1.0.0',
+        downloadUrl: 'https://example.com/a100.zip',
+        releaseUrl: 'https://example.com/alpha-v1.0.0',
+        sha256: 'b'.repeat(64),
+      },
+    ]);
+    assert.deepEqual(calls, ['release list', 'release view', 'release view', 'release download']);
+    assert.match(logs.join('\n'), /alpha-v1\.1\.0 is missing alpha-1\.1\.0\.zip or alpha-1\.1\.0\.zip\.sha256/);
+    assert.match(logs.join('\n'), /No published release found for beta/);
+  });
+
+  it('fails on a sha256 asset without a digest', () => {
+    const hashDir = makeDir();
+    const gh = (args) => {
+      if (args[1] === 'list') return JSON.stringify([{ tagName: 'alpha-v1.0.0' }]);
+      if (args[1] === 'view') {
+        return JSON.stringify({
+          url: 'u',
+          assets: [{ name: 'alpha-1.0.0.zip', url: 'z' }, { name: 'alpha-1.0.0.zip.sha256', url: 's' }],
+        });
+      }
+      writeFile(join(args[args.indexOf('--dir') + 1], 'alpha-1.0.0.zip.sha256'), 'garbage\n');
+      return '';
+    };
+    assert.throws(
+      () => collectLatestReleases({ pluginNames: ['alpha'], hashDir, gh, log: () => {} }),
+      /Invalid sha256 asset content in alpha-v1\.0\.0\/alpha-1\.0\.0\.zip\.sha256/
+    );
+  });
+
+  it('writes step outputs and release notes from the CLI', () => {
+    const root = makeRepo();
+    writeFile(join(root, 'plugins/alpha/CHANGELOG.md'), '# Changelog\n\n## 1.2.3\n\n- Shipped.\n');
+    const outputs = join(makeDir(), 'github-output');
+    const env = { ...process.env, EVENT_NAME: 'push', REF_NAME: 'alpha-v1.2.3', INPUT_PLUGIN: '', GITHUB_OUTPUT: outputs };
+
+    const target = spawnSync(process.execPath, [SCRIPT, 'resolve-target', '--root', root], { encoding: 'utf8', env });
+    assert.equal(target.status, 0, target.stderr);
+    assert.equal(readFileSync(outputs, 'utf8'), 'plugin=alpha\nversion=1.2.3\ntag=alpha-v1.2.3\nhas_build_ui=true\n');
+
+    const notesPath = join(makeDir(), 'notes.md');
+    const notes = spawnSync(
+      process.execPath,
+      [SCRIPT, 'release-notes', '--root', root, '--plugin', 'alpha', '--version', '1.2.3', '--tag', 'alpha-v1.2.3', '--sha256', SHA_A, '--out', notesPath],
+      { encoding: 'utf8' }
+    );
+    assert.equal(notes.status, 0, notes.stderr);
+    assert.equal(readFileSync(notesPath, 'utf8'), `- Shipped.\n\n---\nSHA-256 (\`alpha-1.2.3.zip\`): \`${SHA_A}\`\n`);
+
+    const bad = spawnSync(process.execPath, [SCRIPT, 'resolve-target', '--root', root], {
+      encoding: 'utf8',
+      env: { ...env, REF_NAME: 'alpha-v9.9.9' },
+    });
+    assert.equal(bad.status, 1);
+    assert.match(bad.stderr, /does not match plugins\/alpha\/plugin\.json version/);
+  });
+});

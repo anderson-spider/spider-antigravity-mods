@@ -10,12 +10,12 @@ At build and release time the flow is:
 
 1. `.github/workflows/ci.yml` runs on pull requests and on pushes to `main`, with `contents: read` permissions only. It runs `pnpm check`, then packages every plugin and builds a throwaway catalog and site in `/tmp`. It publishes nothing.
 2. `.github/workflows/release.yml` has two triggers:
-   - A tag push. Only four tag prefixes are listed: `claude-agent-v*`, `gitlab-v*`, `sonarqube-v*` and `usage-monitor-v*`. A new plugin needs a workflow edit before its tags trigger a release.
+   - A tag push matching `*-v[0-9]*`. Any plugin directory can be released without a workflow edit; the `release` job rejects a tag whose plugin or version does not match.
    - A `workflow_dispatch` with the inputs `plugin` and `rebuild_pages_only`.
 3. The `release` job checks that a pushed tag matches `<plugin>-v<semver>` and that its version equals `plugins/<plugin>/plugin.json` `version`. It then runs `pnpm check:versions` and the plugin's `test` and `typecheck`. If the plugin defines `build:ui`, it runs `pnpm --filter <name> build:ui`. Next it runs `scripts/package-plugin.mjs`, attests build provenance, and creates or updates the GitHub Release with the zip and its `.sha256`. This job is skipped when `rebuild_pages_only` is true.
 4. The `build-pages` job runs after `release` succeeds or is skipped. It rebuilds `marketplace.json`, `updates.json` and the static site with `scripts/build-catalog.mjs --input` and `scripts/build-site.mjs`, using the `site/` assets. The `deploy-pages` job then publishes them to GitHub Pages.
 
-`release.yml` keeps its own inline copies of the semver comparison, the `.sha256` parsing and the changelog extraction for the GitHub Release body. So the Release body (raw Markdown) can differ from the `updates.json` `releaseNotes` (plain text, at most 1000 chars), which `scripts/build-catalog.mjs:extractReleaseNotes` produces.
+`release.yml` has no inline logic. Its steps call `scripts/release-workflow.mjs`, which shares the tag parsing, semver comparison, `.sha256` parsing and CHANGELOG splitting in `scripts/release-utils.mjs` with `scripts/build-catalog.mjs`. The GitHub Release body is the raw Markdown section of exactly the released version. The `updates.json` `releaseNotes` are that section as plain text, at most 1000 chars, from `scripts/build-catalog.mjs:extractReleaseNotes`.
 
 The root `package.json` has dev dependencies only (`typescript`, `@types/node`). It sets `engines.node` to `>=22.18.0`, the first version that runs plugin TypeScript natively through type stripping. `.nvmrc` pins Node `24` for development.
 
