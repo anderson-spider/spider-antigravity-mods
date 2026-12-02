@@ -16,7 +16,7 @@ The plugin is a modified adaptation of `yuhuan-dev/antigravity-usage-monitor` an
   - at build time by `mcp/build-mcp-app.mjs`, for `__PLUGIN_VERSION__`.
 
   Any shipped change raises the version and adds a `CHANGELOG.md` entry. `scripts/check-versions.mjs` checks it against the root `README.md` table.
-- `mcp_config.json` declares one stdio MCP server, `usage-monitor`, launched as `node ${PLUGIN_ROOT}/mcp/main.mjs` with `USAGE_MONITOR_PLUGIN_DATA=${PLUGIN_DATA}`. `backend/config.mjs` uses that variable as a `DATA_DIR` candidate only when its value has no unexpanded `${`. It also checks it late, after `USAGE_MONITOR_DATA_DIR`, `ANTIGRAVITY_EXECUTABLE_DATA_DIR` and the Antigravity `sidecar_data/usage-monitor/` folders. Whenever the Antigravity root folder exists, `DATA_DIR` resolves to `sidecar_data/usage-monitor/panel/data`, not to `${PLUGIN_DATA}`.
+- `mcp_config.json` declares one stdio MCP server, `usage-monitor`, launched as `node ${PLUGIN_ROOT}/mcp/main.mjs` with `USAGE_MONITOR_PLUGIN_DATA=${PLUGIN_DATA}`. `backend/config.mjs` uses that variable as a `DATA_DIR` candidate only when its value has no unexpanded `${`. It also checks it late, after `USAGE_MONITOR_DATA_DIR`, `ANTIGRAVITY_EXECUTABLE_DATA_DIR` and the Antigravity `sidecar_data/usage-monitor/` folders. Whenever the Antigravity root folder exists, `DATA_DIR` resolves to `sidecar_data/usage-monitor/panel/data`, not to `${PLUGIN_DATA}`. This is deliberate: the CLI `statusLine` never receives `${PLUGIN_DATA}` and must find the same `settings.json` and snapshot the MCP server writes.
 - `pricing-catalog.json` is the offline price catalog, sanitized and loaded at import time by `backend/pricing-catalog.mjs`:
   - `schemaVersion` 1, `catalogVersion` and `updatedAt`;
   - a `pricing` map of model keys to `{input, cache, output, short, family, phases?}`, in USD per 1M tokens;
@@ -49,9 +49,9 @@ Verification: `pnpm --filter usage-monitor test`, `pnpm --filter usage-monitor t
     - An `ANTIGRAVITY_LS_ADDRESS` override is not checked to be loopback, and any non-loopback or plain-http base URL goes through global `fetch`.
   - Reads conversations from read-only `node:sqlite` databases, with RPC and transcript fallbacks.
   - Extracts per-step speed, TTFT, context and cost metrics, and aggregates consumption, quotas and Session Health.
-  - Persists `trajectory_usage_cache.json` atomically (temp file, then rename) under `DATA_DIR`. `settings.json` and `cli-status-snapshot.json` are written with a plain `writeFileSync`.
+  - Persists `trajectory_usage_cache.json`, `settings.json` and `cli-status-snapshot.json` atomically (temp file, then rename) under `DATA_DIR`.
   - Dispatches the bridge API routes.
-  - Remote/SSH endpoint code exists but has no production caller, so `remote:` endpoint IDs answer 503.
+  - Talks only to the local Language Server; SSH hosts are covered when the MCP server runs on the remote host.
 - cli: [./cli/EGM.md](./cli/EGM.md) - `agy` CLI `statusLine` integration.
   - Installs or removes a managed `statusLine` command in the CLI `settings.json`, and never overwrites an unmanaged one.
   - Renders the ANSI capsule from stdin `StatusLineData`, local SQLite metrics and the backend snapshot.

@@ -7,7 +7,7 @@ Two module-singleton reactive stores (`../core/reactive.js`):
 - `telemetryStore` (`telemetryStore.js`) owns all sidecar I/O: telemetry polling, conversation switching, consumption range slices and settings writes. It also keeps caches and request sequencing so that stale responses never overwrite newer state.
 - `uiStore` (`uiStore.js`) holds navigation and view selection state, and the host surface (`global` or `aux_pane`).
 
-External plugin-level dependencies: `shared/settings-normalization.mjs` (normalizers, defaults, key lists) and `shared/api-protocol.mjs` (`LOCAL_ENDPOINT_ID`). All HTTP calls go through `../core/httpClient.js` (`callSidecarApi`).
+External plugin-level dependencies: `shared/settings-normalization.mjs` (normalizers, defaults, key lists). All HTTP calls go through `../core/httpClient.js` (`callSidecarApi`).
 
 ## Interface
 
@@ -56,7 +56,7 @@ External plugin-level dependencies: `shared/settings-normalization.mjs` (normali
 - `[telemetryStore.js:pendingSettingsMutations]` `saveSettingsPatch` applies its changes optimistically, recording a revision per key. On failure, it rolls back only the keys it still owns, then rethrows.
 - `[telemetryStore.js:reconcileIncomingTelemetrySettings]` Incoming telemetry settings are overlaid with values committed after the request started, and with pending mutations, so a save is never undone by an older poll.
 - `[telemetryStore.js:TELEMETRY_RECOMPUTE_SETTING_KEYS]` A patch that touches `weeklyLimitMode`, `weeklyTokenBudget` or `weeklyCostBudget` clears both caches and triggers a refetch.
-- `[telemetryStore.js:MAX_CONSUMPTION_RANGE_CACHE]` / `[telemetryStore.js:MAX_CONVERSATION_VIEW_CACHE]` LRU caches holding 12 entries each. `[telemetryStore.js:syncConsumptionCacheScope]` clears both caches when the endpoint, account or catalog scope changes.
+- `[telemetryStore.js:MAX_CONSUMPTION_RANGE_CACHE]` / `[telemetryStore.js:MAX_CONVERSATION_VIEW_CACHE]` LRU caches holding 12 entries each. `[telemetryStore.js:syncConsumptionCacheScope]` clears both caches when the account, weekly-limit mode or catalog scope changes.
 - `[telemetryStore.js:CONSUMPTION_PRESET_KEYS]` Preset ranges: `cycle`, `today`, `24h`, `7d`, `14d`, `30d`, `all`.
 - `[telemetryStore.js:selectConsumptionTimeRange]` Does not check that the custom start is before the end. Callers order the bounds.
 - `[telemetryStore.js:selectConsumptionTimeRange]` On a `consumptionRangeCache` hit, the cached slice is applied at once. No request is sent when the cached revision equals the current `consumption.revision`; with a stale revision, the slice is fetched after the cache is applied.

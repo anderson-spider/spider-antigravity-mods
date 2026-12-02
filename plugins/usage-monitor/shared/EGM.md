@@ -16,7 +16,6 @@ before using it.
 ## Interface
 
 ### `api-protocol.mjs`
-- `LOCAL_ENDPOINT_ID`: the string `'local'`. It identifies the local (non-SSH) endpoint. [api-protocol.mjs:LOCAL_ENDPOINT_ID]
 - `BRIDGE_API_ROUTE_DEFS`: frozen `{path, method, action}` records: `GET /api/telemetry -> telemetry`, `GET /api/session-health -> session_health`, `POST /api/settings -> settings`, `POST /api/settings/reset -> settings_reset`, `POST /api/cache/rebuild -> cache_rebuild`. [api-protocol.mjs:BRIDGE_API_ROUTE_DEFS]
 - `BRIDGE_API_PATHS`: frozen array of the route paths, in the same order. [api-protocol.mjs:BRIDGE_API_PATHS]
 
