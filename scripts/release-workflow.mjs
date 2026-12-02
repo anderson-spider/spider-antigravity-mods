@@ -8,11 +8,14 @@
  *   release-notes      Write the GitHub Release body from the plugin's CHANGELOG.
  *   collect-releases   List the latest published release of every plugin, with its
  *                      verified SHA-256, as the input of `build-catalog.mjs --input`.
+ *   catalog-hash       Output the SHA-256 of the built `marketplace.json`.
+ *   verify-pages       Wait until the deployed site serves that same `marketplace.json`.
  *
  * Step outputs go to `$GITHUB_OUTPUT` when it is set, otherwise to stdout.
  */
 
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -165,6 +168,60 @@ export function collectLatestReleases({ pluginNames, hashDir, gh = defaultGh, lo
   return entries;
 }
 
+function sha256Hex(data) {
+  return createHash('sha256').update(data).digest('hex');
+}
+
+function defaultSleep(ms) {
+  return new Promise((done) => setTimeout(done, ms));
+}
+
+/**
+ * Waits until `<siteUrl>/marketplace.json` is the catalog that was just built, by comparing its SHA-256.
+ * GitHub Pages can report a deployment as successful and keep serving the previous one, so the deploy
+ * job checks what the site really serves. Every attempt uses a new query string, which is a new cache
+ * key, so the CDN has to ask the origin. Throws after `attempts` tries; `fetchImpl` and `sleep` are
+ * injectable for tests.
+ */
+export async function verifyPublishedCatalog({
+  siteUrl,
+  sha256,
+  attempts = 12,
+  intervalMs = 15_000,
+  fetchImpl = fetch,
+  sleep = defaultSleep,
+  log = console.log,
+}) {
+  const expected = String(sha256).toLowerCase();
+  const catalogUrl = `${String(siteUrl).replace(/\/+$/, '')}/marketplace.json`;
+  let last = 'no answer';
+  for (let attempt = 1; attempt <= attempts; attempt += 1) {
+    try {
+      const response = await fetchImpl(`${catalogUrl}?verify=${Date.now()}-${attempt}`, {
+        headers: { 'cache-control': 'no-cache' },
+      });
+      if (response.ok) {
+        const served = sha256Hex(Buffer.from(await response.arrayBuffer()));
+        if (served === expected) {
+          log(`${catalogUrl} serves the catalog that was just deployed (attempt ${attempt} of ${attempts}).`);
+          return { attempt };
+        }
+        last = `sha256 ${served}`;
+      } else {
+        last = `HTTP ${response.status}`;
+      }
+    } catch (error) {
+      last = error instanceof Error ? error.message : String(error);
+    }
+    log(`Attempt ${attempt} of ${attempts}: ${last}`);
+    if (attempt < attempts) await sleep(intervalMs);
+  }
+  throw new Error(
+    `${catalogUrl} does not match the catalog that was just deployed (expected sha256 ${expected}, last answer: ${last}). ` +
+      'The deployment itself was reported as successful, so run this workflow again with rebuild_pages_only=true.'
+  );
+}
+
 function listPluginNames(rootDir) {
   return readdirSync(join(rootDir, 'plugins'), { withFileTypes: true })
     .filter((d) => d.isDirectory())
@@ -182,12 +239,16 @@ function writeOutputs(values) {
   }
 }
 
+const SHA256_HEX = /^[0-9a-f]{64}$/i;
+
 /** The options each command accepts, besides the common `--root`. */
 const COMMAND_OPTIONS = {
   'resolve-target': [],
   'package-outputs': ['meta'],
   'release-notes': ['plugin', 'version', 'tag', 'sha256', 'out'],
   'collect-releases': ['out', 'hash-dir'],
+  'catalog-hash': ['file'],
+  'verify-pages': ['site-url', 'sha256'],
 };
 
 function parseOptions(command, argv) {
@@ -223,9 +284,12 @@ const USAGE = `Usage: node scripts/release-workflow.mjs <command> [options]
   package-outputs --meta <json>
   release-notes   --plugin <name> --version <x.y.z> --tag <tag> --sha256 <hex> --out <file>
   collect-releases --out <json> --hash-dir <dir>
+  catalog-hash    --file <marketplace.json>
+  verify-pages    --site-url <url> --sha256 <hex>
 
 Common option: --root <dir> (repository root, default: this checkout)`;
 
+/** Runs one command. Only `verify-pages` is asynchronous: it returns a promise, the others return nothing. */
 export function runCli(argv, env = process.env) {
   const [command, ...rest] = argv;
   if (!command || command === '--help' || command === '-h') {
@@ -277,7 +341,15 @@ export function runCli(argv, env = process.env) {
     });
     writeFileSync(out, `${JSON.stringify(entries, null, 2)}\n`, 'utf8');
     console.log(`Collected ${entries.length} released plugin(s).`);
+  } else if (command === 'catalog-hash') {
+    writeOutputs({ catalog_sha256: sha256Hex(readFileSync(requireOption(opts, 'file'))) });
+  } else if (command === 'verify-pages') {
+    const siteUrl = requireOption(opts, 'site-url');
+    const sha256 = requireOption(opts, 'sha256');
+    if (!SHA256_HEX.test(sha256)) throw new Error('--sha256 must be a 64-character hex digest');
+    return verifyPublishedCatalog({ siteUrl, sha256 });
   }
+  return undefined;
 }
 
 function isMainModule() {
@@ -290,10 +362,10 @@ function isMainModule() {
 }
 
 if (isMainModule()) {
-  try {
-    runCli(process.argv.slice(2));
-  } catch (error) {
-    console.error(error instanceof Error ? error.message : String(error));
-    process.exit(1);
-  }
+  Promise.resolve()
+    .then(() => runCli(process.argv.slice(2)))
+    .catch((error) => {
+      console.error(error instanceof Error ? error.message : String(error));
+      process.exit(1);
+    });
 }

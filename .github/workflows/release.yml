@@ -115,6 +115,8 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: read
+    outputs:
+      catalog_sha256: ${{ steps.catalog.outputs.catalog_sha256 }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -135,6 +137,10 @@ jobs:
           node scripts/build-catalog.mjs --input /tmp/releases.json --out-dir _site --repo "$REPO" --plugins-dir plugins
           node scripts/build-site.mjs --out-dir _site --repo "$REPO" --plugins-dir plugins
 
+      - name: Hash the built catalog
+        id: catalog
+        run: node scripts/release-workflow.mjs catalog-hash --file _site/marketplace.json
+
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v5
         with:
@@ -150,6 +156,7 @@ jobs:
       cancel-in-progress: false
     permissions:
       actions: read
+      contents: read
       pages: write
       id-token: write
     environment:
@@ -159,3 +166,16 @@ jobs:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v5
+
+      # Pages can report success and keep serving the previous deployment, so check what the site serves.
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.ref_type == 'tag' && github.event.repository.default_branch || github.ref }}
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - name: Verify the served catalog
+        env:
+          SITE_URL: ${{ steps.deployment.outputs.page_url }}
+          CATALOG_SHA256: ${{ needs.build-pages.outputs.catalog_sha256 }}
+        run: node scripts/release-workflow.mjs verify-pages --site-url "$SITE_URL" --sha256 "$CATALOG_SHA256"
