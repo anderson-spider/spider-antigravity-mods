@@ -35,6 +35,7 @@ Child packages:
   - `[types.ts:DiagnosticsInfo]`: `status` is `'idle' | 'connecting' | 'ready' | 'auth_required' | 'error'`, and `binarySource` is `'env' | 'path' | 'npx'`.
   - `[types.ts:PollEvent]`, keyed on `type`: `timeline_upsert`, `plan_update`, `commands_update`, `session_meta`, `permission_request`, `permission_resolved`, `turn_finished`.
   - `[types.ts:PollResponse]`, `[types.ts:BootstrapPayload]`, `[types.ts:PendingChatReplyRef]` (`status: 'completed' | 'error'`), `[types.ts:UiPreferences]`, and `[types.ts:ToastMessage]`.
+  - Also exported: `PersistedUsage`, `TimelineLocation`, `TimelineDiff`, `PermissionOption`, `ModeOption`, `ModelOption`, `ConfigOption`, `AvailableCommand`, `PlanEntry`, `AuthMethod`, `ToastAction`, and the unused `DirectorySuggestion` and `WorkspaceFileMatch`.
 - `[main.tsx:createRoot]` renders `<StrictMode><App /></StrictMode>` into `#root`.
 - `[env.d.ts:__PLUGIN_VERSION__]` declares the build-time version constant. `[jsx.d.ts:DialogHTMLAttributes]` adds `closedby?: 'any' | 'closerequest' | 'none'` to `<dialog>`.
 - Child contracts:
@@ -52,14 +53,14 @@ Child packages:
 ### Polling (`[bridge.ts:ServerBridge.pollTool]`)
 
 - A poll never queues. It returns `{ok: false, text: 'Poll already active'}` right away in either case:
-  - A poll is in flight, and either the same key is already being polled or 2 polls are already running. The key is `sessionId ?? '__catalog__'`.
+  - A poll is in flight, and either `activePollSessionId` (the key of the most recently started poll, cleared only when no poll is in flight) equals this poll's key, or 2 polls are already running. The key is `sessionId ?? '__catalog__'`.
   - The total number of in-flight calls has reached 4.
 - The bridge sets no timeout of its own: `waitMs` is forwarded to the server unchanged.
 
 ### Errors and capabilities
 
 - `[bridge.ts:ServerBridge.callTool]` and `pollTool` never throw:
-  - When the tool result has `isError`, they return `{ok: false, text}`.
+  - When the tool result has `isError`, they return `{ok: false, text}`, with `Tool <name> failed.` or `Poll failed.` when the result has no text.
   - When a call throws, they return `{ok: false, text: err.message}`.
   - On success, they return `structuredContent` as `data` without schema validation.
 - `[bridge.ts:ToggleAuxPaneResult]` is a zod schema that validates the response of the `toggle-aux-pane` request.

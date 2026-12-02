@@ -16,7 +16,7 @@ main.ts (stdio, argv, env)
   context.ts Ctx -> api.ts Api (REST v4 + GraphQL) -> node.ts nodeFetch / git / ssh
 ```
 
-`run.ts`, `mcp.ts`, `api.ts`, and the handlers reach git, ssh, the network, env, and the clock only through injected `Deps`. `node.ts` provides the real Node adapters.
+`run.ts`, `api.ts`, and the tool handlers reach git, ssh, the network, env, and the clock only through injected `Deps`. `mcp.ts` reads `../plugin.json` and the HTML bundle with `node:fs` and times `roots/list` with `setTimeout`. The dashboard runs repo and worktree git through `DashboardRuntime.gitAt` (the `gitAt` of `node.ts`). `dashboard.ts`, `store.ts`, and `worktree.ts` use `node:fs`/`node:os` and `Date.now()` directly. `node.ts` provides the real Node adapters.
 
 ## Interface
 
@@ -56,8 +56,8 @@ main.ts (stdio, argv, env)
 - `run(deps, tool, input, options): Promise<Reply>` is the wrapper for every core tool. The host comes from `input.host`, else the git remote (an SSH alias is resolved), else the only configured host. It then picks that host's token and the project, builds `gitlab(...)` and `makeCtx(...)`, runs the tool, and maps errors to replies [run.ts:run].
 - `resolveEnv(deps, options)` returns the token map and the workspace `{ host, project, branch? }`, or `{ error }` [run.ts:resolveEnv] [run.ts:ResolvedEnv] [run.ts:WorkspaceInfo].
 - `ENV_NAME = 'GITLAB_MCP_TOKENS'`. The value holds `host=token` pairs separated by commas or whitespace, for example `gitlab.example.com=glpat-...` [run.ts:ENV_NAME] [run.ts:parseTokens].
-- `maskSecrets(value, secrets)`. Re-exports `hostName`, `projectPath`, `errorText`, `parseRemote`, `sshHostname`, `locate`. Types `Deps`, `Options`, `Reply`, `Tool` [run.ts:maskSecrets] [run.ts:Deps] [run.ts:Reply] [run.ts:Tool].
-- `gitlab(fetch, host, project, token): Api` builds the REST v4 and GraphQL client of one host and project (`root`, `rootPage`, `get`, `page`, `text`, `send`, `graphql`, `url`). Also `GitlabError`, `NoProjectError`, `errorMessage`, `nextPage`, `Fetch`, `Page`, `Query` [api.ts:gitlab] [api.ts:Api] [api.ts:GitlabError] [api.ts:NoProjectError].
+- `maskSecrets(value, secrets)`. Also exports `hostName`, `projectPath`, `errorText`, `parseRemote`, `sshHostname`, `locate`. Types `Deps`, `Options`, `Reply`, `Tool` [run.ts:maskSecrets] [run.ts:Deps] [run.ts:Reply] [run.ts:Tool].
+- `gitlab(fetch, host, project, token): Api` builds the REST v4 and GraphQL client of one host and project (`root`, `rootPage`, `get`, `page`, `text`, `send`, `graphql`, `url`). Also `GitlabError`, `NoProjectError`, `errorMessage`, `nextPage`, `Fetch`, `FetchResponse`, `GraphqlReply`, `Page`, `Query`. `graphql()` throws `GitlabError(400)` when the reply has `errors` and no `data` [api.ts:gitlab] [api.ts:Api] [api.ts:GitlabError] [api.ts:NoProjectError].
 - `Ctx` and `makeCtx(api, branch, clock, foreign)`; the errors `InputError` and `NoMrError`; the input coercers `str`, `strings`, `bool`, `id`, `need`, `paging`, `items`, `more`; and `mrIid`, `writable`, `username`, `userIds`, `clip`, `json`, `MAX_CHARS`, `MAX_PER_PAGE` [context.ts:Ctx] [context.ts:makeCtx] [context.ts:mrIid] [context.ts:writable].
 - Node adapters: `nodeDeps(cwd, beat)`, `nodeFetch`, `gitAt(cwd, args)`, `resolveCwd`, `childEnv` [node.ts:nodeDeps] [node.ts:nodeFetch] [node.ts:gitAt] [node.ts:resolveCwd] [node.ts:childEnv].
 
@@ -73,12 +73,12 @@ main.ts (stdio, argv, env)
 ### MR Dashboard backend
 
 - `runDashboardTool(name, deps, input, options, store, runtime)` dispatches `gitlab_mr_dashboard` and the six `gitlab_ui_*` tools. Types: `DashboardToolName`, `DashboardMrItem`, `DashboardRuntime`, `ActiveRepo` [dashboard.ts:runDashboardTool] [dashboard.ts:DashboardMrItem].
-  - `gitlab_mr_dashboard` returns `structuredContent` `{ configuredHosts, workspace, registeredRepos, initialScope, initialSelection?, initialState?, initialInvolvement?, state }`. On a token error it returns a non-error reply with `{ configuredHosts: [], error, state }`; the other dashboard tools return an `isError` reply.
-  - `gitlab_ui_list` returns `{ mergeRequests, meByHost, enriched, errors, hosts, usedFallbackMine?, fetchedAt }`.
+  - `gitlab_mr_dashboard` returns `structuredContent` `{ configuredHosts, workspace, registeredRepos, initialScope, initialSelection?, initialState?, initialInvolvement?, state }`. On a token error it returns a non-error reply with `{ configuredHosts: [], error, state }`. `gitlab_ui_list`, `gitlab_ui_detail`, `gitlab_ui_diff`, `gitlab_ui_job_log`, and `gitlab_ui_action` return an `isError` reply. `gitlab_ui_state` still answers `get`, `remove_repo`, and the local store actions (registered repos only, no workspace repos); only `add_repo` fails with the token error.
+  - `gitlab_ui_list` returns `{ mergeRequests, meByHost, enriched, errors, hosts, usedFallbackMine?, fetchedAt }`. With no `host`, `project`, or `scope: 'mine'`, it lists the MRs of the workspace and registered repos; with none of those repos, it lists the token users' own MRs on every host and sets `usedFallbackMine: true`. With `project` and no `host`, the host is the workspace's when the project matches, else the only configured host; otherwise the call is refused.
   - `gitlab_ui_detail` returns `{ detail, fetchedAt }`.
   - `gitlab_ui_diff` returns `{ host, project, iid, files, next?, fetchedAt }`.
   - `gitlab_ui_job_log` returns `{ jobId, mode, text }`.
-  - `gitlab_ui_action` returns `{ ok, action, message, ... }`.
+  - `gitlab_ui_action` returns `{ ok, action, message, ... }`. A `remove_worktree` that needs `force` answers `ok: false` with `needsForce`, `dirty`, and `ahead`, without `isError`.
   - `gitlab_ui_state` returns `{ state, added?, registeredRepos? }`.
 - `createStore(dataDir?)` returns a `Store` with `load`, `savePreferences`, `saveView`, `deleteView`, `setFileViewed`, `addRepo`, and `removeRepo`. It is persisted at `<dataDir>/dashboard-state.json`, or kept in memory when `dataDir` is unset. Also `sanitizeState`, `defaultState`, `DEFAULT_PREFERENCES`, and the `DashboardState` types [store.ts:createStore] [store.ts:Store] [store.ts:sanitizeState] [store.ts:DEFAULT_PREFERENCES].
 - `checkoutWorktree`, `findWorktree`, `removeWorktree`, `getWorktreeRoot` (`<dataDir>/worktrees`, or `<tmpdir>/gitlab-mcp-worktrees`), `validateBranchName`, `isPathInside`, `canonicalizePath`, `parseWorktreeList`, `resolveMainRepo` [worktree.ts:checkoutWorktree] [worktree.ts:removeWorktree] [worktree.ts:getWorktreeRoot].
@@ -88,7 +88,7 @@ main.ts (stdio, argv, env)
 ### Credentials and secrets
 
 - `GITLAB_MCP_TOKENS` is read once and then deleted from `process.env` at startup [main.ts:options].
-- Each token must be 1-512 printable ASCII characters with no space, `,` or `=`. Hosts must be lowercase DNS names with an optional port. One bad or duplicate pair refuses the whole value as `bad-tokens`. A value left as an unexpanded `${...}` placeholder counts as `no-tokens` [run.ts:TOKEN] [run.ts:HOST] [run.ts:parseTokens] [run.ts:UNEXPANDED_PLACEHOLDER].
+- Each token must be 1-512 printable ASCII characters with no space, `,` or `=`. Hosts are lower-cased and must then be DNS names with an optional port. One bad or duplicate pair refuses the whole value as `bad-tokens`. A value left as an unexpanded `${...}` placeholder counts as `no-tokens` [run.ts:TOKEN] [run.ts:HOST] [run.ts:parseTokens] [run.ts:UNEXPANDED_PLACEHOLDER].
 - `run()` replaces the selected token with `[token]` in every reply text. Dashboard replies pass through `maskSecrets` with all configured tokens [run.ts:run] [dashboard.ts:runDashboardTool]. Two cases skip it, and their replies carry no token:
   - the token-error reply, whose `offText` message never includes a token value [run.ts:offText];
   - `gitlab_ui_state` `save_preferences`, `save_view`, `delete_view`, and `set_file_viewed`, which resolve no tokens (an empty secret list) because their replies hold only local store state.
@@ -105,8 +105,8 @@ main.ts (stdio, argv, env)
 - `resources/read` answers -32602 for a non-string or unknown `uri`, and -32603 when the read fails. Unknown methods get -32601 [mcp.ts:server].
 - A tool that throws is logged to stderr. The client gets a generic `isError` reply with no stack trace [mcp.ts:server].
 - `roots/list` is sent only when the client advertised `roots`, with a default timeout of 2,000 ms [mcp.ts:server].
-- The bundled dashboard HTML is cached at startup, so a plugin update cannot mix UI and server versions [mcp.ts:createBundledHtmlReader].
-- A per-call `cwd` must be an absolute path to an existing directory. Otherwise the call fails before any tool runs [node.ts:resolveCwd] [main.ts:mcp].
+- The bundled dashboard HTML is cached at startup, so a plugin update cannot mix UI and server versions. The `GITLAB_DASHBOARD_HTML` override is read from `process.env` and disk on every `resources/read`; if the bundled file could not be read at startup, it is read from disk on each request [mcp.ts:createBundledHtmlReader].
+- A per-call `cwd` must be an absolute path to an existing directory. Otherwise the call fails before any tool runs [node.ts:resolveCwd] [main.ts:mcp]. Each call runs in `input.cwd` when given, else the first client root, else the server's `process.cwd()`. Dashboard tools also receive every client root as `cwds` for workspace-repo discovery [main.ts:mcp].
 - Compile time: every `inputSchema` `satisfies SchemaFor<...>`. `allOf` rejects missing or duplicate enum members. `TOOLS` must cover every `CoreToolName` [tools.ts:SPECS] [schema.ts:allOf] [tools.ts:TOOLS].
 
 ### Write guards
@@ -115,16 +115,16 @@ main.ts (stdio, argv, env)
 - `merge` needs an explicit `iid` and the full head SHA (40 or 64 hex characters). When GitLab reports the MR's `sha`, the given SHA must equal it; the SHA is always sent in the merge body, so GitLab itself refuses the merge if the head moved. It refuses MRs that are not `opened`, drafts, MRs with conflicts, and MRs with unresolved blocking discussions [mr.ts:SHA] [mr.ts:merge].
 - Merge target rules: `main`, `master`, and `develop` always pass. `release*` and other protected branches need `allowProtectedTarget: true`. A failed branch lookup counts as refused [mr.ts:OPEN_TARGETS] [mr.ts:checkTarget].
 - `mrIid` never guesses. Zero open MRs for the branch raises `NoMrError`, and more than one raises `InputError`. Fork MRs and foreign projects are excluded [context.ts:mrIid].
-- A dashboard `merge` passes `allowOthers` and `allowProtectedTarget` only when `confirmOthers` and `confirmProtectedTarget` are `true`. Other dashboard writes pass `allowOthers: true` [dashboard.ts:runDashboardTool].
+- A dashboard `merge` passes `allowOthers` and `allowProtectedTarget` only when `confirmOthers` and `confirmProtectedTarget` are `true`. The other MR and comment actions and `run_pipeline` pass `allowOthers: true`; job and pipeline retry, cancel, and play have no author check [dashboard.ts:runDashboardTool].
 - `draft` applies only to `comment`, `reply`, `line`, and `edit`. Comments and labels have no delete action [comments.ts:comment] [labels.ts:label].
 - Label colors must match `#rgb` or `#rrggbb`. Missing labels are refused unless `createMissingLabels` is set [labels.ts:COLOR] [mr.ts:checkLabels] [labels.ts:requireLabels].
 
 ### Limits and fallbacks
 
-- Output is clipped at `MAX_CHARS = 60_000`, and `perPage` is at most 100 [context.ts:clip] [context.ts:MAX_PER_PAGE].
+- List, diff, discussion, draft, label-list, jobs, `wait`, and job-log outputs are clipped at `MAX_CHARS = 60_000`. `get`, `status`, `commits`, pipeline `list`, `artifacts`, `user`, label `create`, and dashboard replies are not. `perPage` is at most 100 [context.ts:clip] [context.ts:MAX_PER_PAGE].
 - `wait` defaults to 10 minutes, with a maximum of 30, and polls every 15,000 ms. At most 5 failed jobs get a log excerpt [pipelines.ts:wait] [pipelines.ts:POLL_MS] [pipelines.ts:LOGGED_JOBS].
 - `jobLog` modes:
-  - `errors`: 3 context lines around each match, up to 300 match lines, plus the last 30 lines.
+  - `errors`: lines matching `ERROR_LINE` (or the case-insensitive `pattern`) with 3 context lines each, merged into ranges and capped at 300 excerpt lines in total (context included), then the last 30 lines.
   - `tail`: the last 100 lines by default.
   - `full`: everything, clipped to `MAX_CHARS`.
 
@@ -137,7 +137,7 @@ main.ts (stdio, argv, env)
   [comments.ts:DISCUSSION_PAGES] [comments.ts:BODY_CHARS] [comments.ts:DIFF_PAGES] [comments.ts:unresolved] [comments.ts:diffPaths]
 - GitLab version fallbacks:
   - A 404 on `/merge_requests/:iid/diffs` (GitLab before 15.7) falls back to `/merge_requests/:iid/changes` [mr.ts:diff] [dashboard.ts:runDashboardTool].
-  - Approvals and approval state read as absent on 403 or 404, in `mr` `status` and in the dashboard detail, which treats its other secondary reads the same way [mr.ts:optional] [dashboard.ts:optional].
+  - Approvals and approval state read as absent on 403 or 404, in `mr` `status` and in the dashboard detail, which also treats `/user`, draft notes, labels, the target branch, pipelines, jobs, and bridges as absent on 403 or 404; the MR and its discussions are required [mr.ts:optional] [dashboard.ts:optional].
 - Dashboard list fetching:
   - GraphQL is tried first with EE fields, then retried once with CE fields on a 400.
   - Any other failure falls back to REST, except a 401.
@@ -157,7 +157,7 @@ main.ts (stdio, argv, env)
 - Worktree rules:
   - Branch names must pass `validateBranchName`, which blocks a leading `-`, `..`, `@{`, and control or special characters.
   - Worktree paths must resolve inside the managed root after `realpath`.
-  - Without `force`, removal refuses worktrees that are dirty or have unpushed commits and returns `needsForce`.
+  - Without `force`, removal refuses worktrees that are dirty or have commits ahead of their upstream, and returns `needsForce`. A branch with no upstream (such as `review/mr-<iid>`) counts as 0 ahead.
   - Only `review/*` branches are deleted after removal.
 
   [worktree.ts:validateBranchName] [worktree.ts:isPathInside] [worktree.ts:removeWorktree]
@@ -173,9 +173,10 @@ main.ts (stdio, argv, env)
   - `ssh -G <alias>`, which prints the resolved config and connects nowhere [run.ts:sshHostname].
 - Fetching an MR head for review updates the local ref `refs/review/mr-<iid>` [worktree.ts:checkoutWorktree].
 - Checking out a worktree reuses or creates a local branch. It tries the source branch (or `review/mr-<iid>` for a fork or missing remote branch), then that name under `review/` unless it already starts with `review/`, then `review/mr-<iid>`, skipping names checked out outside the managed root. A missing branch is created with `git worktree add -b`, plus `--track` when it starts from `origin/<source>` [worktree.ts:checkoutWorktree].
+- `git fetch origin` contacts the remote with the user's own git credentials (no GitLab token). A reused managed worktree, or an existing local branch checked out into a new worktree, is fast-forwarded with `git merge --ff-only` to the fetched ref; on failure a warning is returned and the branch is left as it was [worktree.ts:checkoutWorktree].
 - Filesystem:
   - Reads `../plugin.json` and `../ui/dist/app.html`, or the override file [mcp.ts:readPluginVersion] [mcp.ts:createBundledHtmlReader].
-  - Reads and writes `<dataDir>/dashboard-state.json` [store.ts:createStore].
+  - Creates `<dataDir>` if needed and reads and writes `<dataDir>/dashboard-state.json` through a `dashboard-state.json.<pid>.<ms>.<rand>.tmp` file renamed into place. An unparsable file is renamed to `dashboard-state.json.corrupt-<ms>` [store.ts:createStore].
   - Creates worktree directories under the managed root [worktree.ts:checkoutWorktree].
   - Runs `stat` and `realpath` checks [node.ts:resolveCwd] [dashboard.ts:defaultIsDir] [worktree.ts:canonicalizePath].
 - Timers: `wait` polling sleeps through `Clock` and sends `notifications/progress` beats. The roots request has a timeout [pipelines.ts:wait] [node.ts:nodeDeps] [mcp.ts:server].

@@ -18,7 +18,7 @@ Files at this level:
 - server: [./server/EGM.md](./server/EGM.md). The zero-dependency MCP stdio server.
   - Spawns and supervises the ACP agent child process.
   - Manages sessions, turns, permission requests, and the long-poll event buffer, plus reply-to-chat ownership.
-  - Persists state to `<PLUGIN_DATA>/claude-agent-state.json`.
+  - Persists state to `<PLUGIN_DATA>/claude-agent-state.json`. When `--data-dir` is missing, empty, or an unexpanded `${...}` placeholder, state lives in memory only.
   - Exposes the model tools `claude_open`, `claude_ask`, `claude_session`, the six app-only `claude_ui_*` tools, and the `ui://claude-agent/app.html` resource.
 - ui: [./ui/EGM.md](./ui/EGM.md). The React 19 MCP App, which Vite bundles into the single file `ui/dist/app.html` that the server serves.
   - It talks to the server only through the app-only `claude_ui_*` tools.

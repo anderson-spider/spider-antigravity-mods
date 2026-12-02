@@ -15,12 +15,13 @@ The UI watches sessions and controls them, but it does not compose prompts. Prom
 
 ## Interface
 
-- `[App.tsx:App]`: the root component, with no props. It calls `useApp` with `appInfo {name: 'claude-agent-ui', version: __PLUGIN_VERSION__}` and applies host theming with `useHostStyles(app, app.getHostContext())`. It renders one of these:
+- `[App.tsx:App]`: the root component, with no props. It calls `useApp` with `appInfo {name: 'claude-agent-ui', version: __PLUGIN_VERSION__}` (falling back to `'0.0.0-dev'`) and applies host theming with `useHostStyles(app, app.getHostContext())`. On a host connection error or a bootstrap error it renders only a `fatal-state` message. Otherwise it renders all of these:
   - The sidebar, or a drawer in narrow layouts.
   - A header with the cwd chip, a touched-files popover, and archive, restore, and delete actions.
   - Alert bars.
   - `ChatThread` and `SessionControlBar` when a session is active.
   - `DiagnosticsPanel` and a toast stack.
+  - A welcome or empty state when no session is active.
 - `[App.tsx:App/onAppCreated]`: initial data comes from `app.ontoolresult`. `structuredContent` becomes the `BootstrapPayload`. An `isError` result becomes `bootstrapError`.
 - `[App.tsx:NARROW_BREAKPOINT]`: `720` px. `[App.tsx:TOUCHED_FILES_POPOVER_ID]`: `'touched-files-popover'`.
 - `[ChatThread.tsx:ChatThread]`: renders one session's timeline. Props (`[ChatThread.tsx:ChatThreadProps]`):
@@ -74,7 +75,7 @@ The UI watches sessions and controls them, but it does not compose prompts. Prom
 - Exactly one poll loop runs per `(isConnected, bridge, activeId)`. Each call goes through `bridge.pollTool`, which sends `claude_ui_poll` with `waitMs: 12_000`, `sessionId` and `afterSeq` (only when a session is active), `afterCatalogVersion`, and, when known, `replyTokens` and `workspaceRoots`. The bridge adds `clientId` and `canMessage`.
 - When the loop's effect is cleaned up, results that arrive later are dropped.
 - If a poll fails with `/Unknown session/i`, the active session is cleared. Any other failure is retried after a fixed 800 ms.
-- If a poll returns in under 300 ms and has no `sessions` array, the loop waits 250 ms before the next poll.
+- If a poll returns in under 300 ms, has no `sessions` array, and applied no events or resync snapshot, the loop waits 250 ms before the next poll.
 - Stale responses are ignored:
   - Events are applied only when `data.sessionId === activeId`.
   - `catalogVersionRef` only moves forward (`Math.max`).
@@ -102,7 +103,8 @@ The UI watches sessions and controls them, but it does not compose prompts. Prom
   5. On failure, send `release_reply` and schedule a retry after the tracker's `retryInMs`. When retries are exhausted, show a failure banner.
 - `[App.tsx:ackReplyWithRetry]` makes up to 3 `ack_reply` attempts, 400 ms apart.
 - "To Chat" (`[App.tsx:handleSendToHostChat]`) also completes the protocol when the session has a `pendingChatReplyId`. After a successful send, it marks the reply delivered in the tracker and calls `ackReplyWithRetry`, without a claim.
-- A window `focus` event or a `visibilitychange` event calls `replyTrackerRef.resetForRetry()` and redelivers undelivered refs. Nothing is redelivered while the document is hidden.
+- When connected and `canMessage` is true, a window `focus` event or a `visibilitychange` to visible collects the undelivered refs plus the active session's `pendingChatReplyId`, then calls `replyTrackerRef.resetForRetry()` and redelivers them. Nothing is redelivered while the document is hidden.
+- The failure banner's "Retry Send" (`[App.tsx:handleRetryFailedAutoReply]`) calls `resetForRetry(replyId)` and runs the claim/send/ack protocol again for that reply.
 
 ### Session actions and layout
 
@@ -129,7 +131,7 @@ The UI watches sessions and controls them, but it does not compose prompts. Prom
 ### Sidebar and diagnostics
 
 - `[SessionSidebar.tsx:SessionSidebar]` filters by a case-insensitive match on title or cwd. Archive is disabled for a running session. The delete confirmation state belongs to the parent `App`.
-- `[DiagnosticsPanel.tsx:DiagnosticsPanel]` closes on a click outside the dialog only when `'closedBy'` is missing from `HTMLDialogElement.prototype`.
+- `[DiagnosticsPanel.tsx:DiagnosticsPanel]` renders `<dialog closedby="any">`, so supporting browsers close it on an outside click natively. When `'closedBy'` is missing from `HTMLDialogElement.prototype`, a `pointerdown`/`pointerup` fallback closes it when both events land outside the dialog's bounding box.
 
 ## Side Effects
 
@@ -151,9 +153,10 @@ The UI watches sessions and controls them, but it does not compose prompts. Prom
   - Window `focus`.
   - Document `visibilitychange`.
   - A `ResizeObserver` on the shell.
-- `[DiagnosticsPanel.tsx:DiagnosticsPanel]` calls `dialog.showModal()` and `dialog.close()`. It also installs `pointerdown` and `pointerup` listeners for closing on an outside click.
+- `[DiagnosticsPanel.tsx:DiagnosticsPanel]` calls `dialog.showModal()` and `dialog.close()`. When `closedBy` is unsupported, it also installs `pointerdown` and `pointerup` listeners for closing on an outside click.
 - `[ChatThread.tsx:ChatThread]` writes `scrollTop` and calls `scrollTo`.
 - `[SessionControlBar.tsx:SessionControlBar]` uses the native Popover API (`popover="auto"`). Otherwise it only invokes callbacks.
+- `[App.tsx:TOUCHED_FILES_POPOVER_ID]` `App` renders the touched-files list as a native `popover="auto"` and calls `hidePopover()` when the active session is cleared or a file is opened.
 - `[SessionSidebar.tsx:SessionSidebar]` only invokes callbacks.
 - `[Icons.tsx]`: none.
 
