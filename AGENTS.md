@@ -9,6 +9,7 @@ Monorepo of Google Antigravity plugins; one plugin per `plugins/<name>/`.
 - Release packaging & catalog: `node scripts/package-plugin.mjs <name> --out-dir /tmp/pkg-check --json` and `node scripts/build-catalog.mjs --artifacts-dir /tmp/pkg-check --out-dir /tmp/catalog-check`. Release tags `<name>-v<X.Y.Z>` trigger `.github/workflows/release.yml`.
 - Manifest validation (when `agy` CLI is installed): `agy plugin validate --strict plugins/<name>`.
 - Single Node test: `node --test --test-name-pattern=<regex> <file>` from the plugin folder.
+- Architecture contracts: each code directory has an `EGM.md` (Interface / Invariants / Side Effects, with `[file:symbol]` citations); start from the root `EGM.md`. `pnpm check:egm` (also run by `.github/workflows/egm.yml`) checks titles, fences, relative links, and that every cited file and symbol exists. Update the matching `EGM.md` when a change alters a documented interface, invariant, or side effect. `EGM.md` files are excluded from release zips.
 
 ## Code rules
 
