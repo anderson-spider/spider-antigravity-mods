@@ -30,8 +30,8 @@ import {
   DEEP_STATS_CACHE_CANDIDATES,
   externalDeepStatsMemo,
   loadJson,
+  localTrajectoryStore,
 } from './config.mjs';
-import { getEndpointCacheStore, getRegisteredRemoteEndpoint } from './endpoint-registry.mjs';
 import {
   computeSqliteWalSig,
   hasBuiltinNodeSqlite,
@@ -363,15 +363,7 @@ const liveActivityMemo = new Map();
 const transcriptTailMemo = new Map();
 const swarmManifestMemo = new Map();
 
-export function clearScannerRuntimeMemos(endpointId = null) {
-  if (endpointId && endpointId !== 'local') {
-    const ep = getRegisteredRemoteEndpoint(endpointId);
-    if (ep) {
-      ep.failedFetchCooldownMap.clear();
-      ep.liveActivityMemo.clear();
-    }
-    return;
-  }
+export function clearScannerRuntimeMemos() {
   failedFetchCooldownMap.clear();
   liveActivityMemo.clear();
   transcriptTailMemo.clear();
@@ -1203,13 +1195,12 @@ function resolveBestLiveActivity(
   cascadeId,
   rpcRawSteps,
   isRunning,
-  fallbackMs,
-  { isRemote = false, liveActivityMemoMap = liveActivityMemo } = {}
+  fallbackMs
 ) {
   if (!isRunning) return null;
   const hasRpcSteps = Array.isArray(rpcRawSteps) && rpcRawSteps.length > 0;
   const rpcAct = hasRpcSteps ? extractLiveActivity(rpcRawSteps, true, fallbackMs) : null;
-  const transcriptSteps = isRemote ? [] : readTranscriptTailSteps(cascadeId);
+  const transcriptSteps = readTranscriptTailSteps(cascadeId);
   const transcriptAct =
     transcriptSteps.length > 0 ? extractLiveActivity(transcriptSteps, true, fallbackMs) : null;
 
@@ -1239,7 +1230,7 @@ function resolveBestLiveActivity(
   return (
     transcriptAct ||
     rpcAct ||
-    liveActivityMemoMap.get(String(cascadeId || '').toLowerCase()) ||
+    liveActivityMemo.get(String(cascadeId || '').toLowerCase()) ||
     extractLiveActivity([], true, fallbackMs)
   );
 }
@@ -1398,35 +1389,31 @@ export async function enumerateAndSyncConversations({
   currentAccountName = '',
   requestedConvId = '',
   forceRefresh = false,
-  endpoint = null,
 }) {
-  const isRemote = Boolean(endpoint && endpoint.isRemote);
-  const cacheStore = getEndpointCacheStore(endpoint);
-  const getEntry = cacheStore.getCachedTrajectory;
-  const setEntry = cacheStore.setCachedTrajectory;
-  const removeEntry = cacheStore.removeCachedTrajectory;
-  const listEntries = cacheStore.listCachedTrajectoryEntries;
-  const hasPendingSave = cacheStore.hasPendingTrajectoryCacheSave;
-  const persistCacheIfNeeded = cacheStore.persistTrajectoryCacheIfNeeded;
-  const activeCooldownMap = isRemote ? endpoint.failedFetchCooldownMap : failedFetchCooldownMap;
-  const activeLiveActivityMemo = isRemote ? endpoint.liveActivityMemo : liveActivityMemo;
-  const maxConcurrentRpc = isRemote ? 2 : MAX_CONCURRENT_RPC;
+  const {
+    getCachedTrajectory: getEntry,
+    setCachedTrajectory: setEntry,
+    removeCachedTrajectory: removeEntry,
+    listCachedTrajectoryEntries: listEntries,
+    hasPendingTrajectoryCacheSave: hasPendingSave,
+    persistTrajectoryCacheIfNeeded: persistCacheIfNeeded,
+  } = localTrajectoryStore;
 
   const nowSweepMs = Date.now();
   if (forceRefresh) {
-    activeCooldownMap.clear();
+    failedFetchCooldownMap.clear();
   } else {
-    for (const [k, rec] of activeCooldownMap.entries()) {
+    for (const [k, rec] of failedFetchCooldownMap.entries()) {
       const failedAt = typeof rec === 'number' ? rec : rec?.failedAt || 0;
       const cooldownMs = typeof rec === 'number' ? FAILED_RPC_COOLDOWN_MS : rec?.cooldownMs || FAILED_RPC_COOLDOWN_MS;
       if (nowSweepMs - failedAt >= cooldownMs) {
-        activeCooldownMap.delete(k);
+        failedFetchCooldownMap.delete(k);
       }
     }
   }
 
   let cacheDirty = hasPendingSave();
-  const diskConvMap = isRemote ? new Map() : discoverLocalConversationFiles();
+  const diskConvMap = discoverLocalConversationFiles();
 
   // 构建大小写不敏感索引，将同一会话的不同大小写键合并至唯一规范键（优先保留 summariesObj 中的原始键以兼容 RPC）
   const mergedSideQuestionParents = { ...(sideQuestionParents || {}) };
@@ -1515,8 +1502,8 @@ export async function enumerateAndSyncConversations({
     }
   }
 
-  const localSummaryByLower = isRemote ? new Map() : readLocalSummaryIndex();
-  const sqliteAvailable = isRemote ? false : hasBuiltinNodeSqlite();
+  const localSummaryByLower = readLocalSummaryIndex();
+  const sqliteAvailable = hasBuiltinNodeSqlite();
   const STALE_LOCAL_RUNNING_MAX_AGE_MS = 10 * 60_000;
   const reqLower = String(requestedConvId || '').trim().toLowerCase();
   const rawConversations = [];
@@ -1534,13 +1521,11 @@ export async function enumerateAndSyncConversations({
     const diskMtimeMs = sqliteDbInfo
       ? Math.max(rawDiskMtimeMs || 0, sqliteDbInfo.mtimeMs || 0)
       : rawDiskMtimeMs;
-    const appSource = isRemote
-      ? 'ssh'
-      : inferAppSourceFromSummary(
-          item?.source || '',
-          diskFiles,
-          cached?.appSource || 'standalone'
-        );
+    const appSource = inferAppSourceFromSummary(
+      item?.source || '',
+      diskFiles,
+      cached?.appSource || 'standalone'
+    );
 
     const sqParentInfo = mergedSideQuestionParents[cidLower] || null;
     const isSideQuestion = Boolean(
@@ -1735,12 +1720,12 @@ export async function enumerateAndSyncConversations({
   function isFetchInCooldown(conv, sig) {
     if (forceRefresh) return false;
     const key = `${conv.cascadeId.toLowerCase()}::${sig}`;
-    const rec = activeCooldownMap.get(key);
+    const rec = failedFetchCooldownMap.get(key);
     if (!rec) return false;
     const failedAt = typeof rec === 'number' ? rec : rec.failedAt;
     const cooldownMs = typeof rec === 'number' ? FAILED_RPC_COOLDOWN_MS : rec.cooldownMs;
     if (nowPollMs - failedAt >= cooldownMs) {
-      activeCooldownMap.delete(key);
+      failedFetchCooldownMap.delete(key);
       return false;
     }
     return true;
@@ -1793,8 +1778,8 @@ export async function enumerateAndSyncConversations({
     for (const c of targetConvs) {
       attemptedFetchIds.add(c.cascadeId.toLowerCase());
     }
-    for (let i = 0; i < targetConvs.length; i += maxConcurrentRpc) {
-      const batch = targetConvs.slice(i, i + maxConcurrentRpc);
+    for (let i = 0; i < targetConvs.length; i += MAX_CONCURRENT_RPC) {
+      const batch = targetConvs.slice(i, i + MAX_CONCURRENT_RPC);
       await Promise.all(
         batch.map(async (conv) => {
           const sig = buildConvSig(conv);
@@ -1809,7 +1794,7 @@ export async function enumerateAndSyncConversations({
             let trajRes = null;
             let loadedViaSqlite = false;
             let transcriptFirstTitle = '';
-            if (!isRemote && conv.dbPath && sqliteAvailable) {
+            if (conv.dbPath && sqliteAvailable) {
               const sqlRes = readLocalSqliteTrajectory(conv.dbPath, {
                 cascadeId: conv.cascadeId,
                 isRunning,
@@ -1828,8 +1813,7 @@ export async function enumerateAndSyncConversations({
               trajRes = await callLsRpc(
                 'GetCascadeTrajectory',
                 { cascadeId: conv.cascadeId },
-                5000,
-                endpoint
+                5000
               );
             }
             if (!Array.isArray(trajRes?.trajectory?.steps)) {
@@ -1846,7 +1830,7 @@ export async function enumerateAndSyncConversations({
               }
               throw new Error('Incomplete trajectory; retaining cached usage');
             }
-            activeCooldownMap.delete(cooldownKey);
+            failedFetchCooldownMap.delete(cooldownKey);
             const rawGenMeta = trajRes?.trajectory?.generatorMetadata || [];
             const { steps: rawSteps, generatorMeta } = loadedViaSqlite
               ? { steps: rawStepsUnfiltered, generatorMeta: rawGenMeta }
@@ -1918,7 +1902,7 @@ export async function enumerateAndSyncConversations({
                 Boolean(
                   conv.rootConversationId && conv.rootConversationId !== cidLower
                 );
-              if (!isRemote && !nonShortTitle(conv.title)) {
+              if (!nonShortTitle(conv.title)) {
                 const annTitle = nonShortTitle(readAnnotationTitleForCascade(cidLower));
                 const resolvedFallbackTitle =
                   annTitle || trajRes?.firstOwnUserPrompt || transcriptFirstTitle;
@@ -1934,7 +1918,7 @@ export async function enumerateAndSyncConversations({
             const subagentRefs = extractSubagentRefsFromSteps(rawSteps);
             const rpcSwarmMeta = extractSwarmMetaFromSteps(rawSteps);
             const ownSwarmManifest =
-              !isRemote && !conv.isSubagent ? readSwarmManifestForCascade(cidLower) : null;
+              !conv.isSubagent ? readSwarmManifestForCascade(cidLower) : null;
             if (ownSwarmManifest?.workerRefs?.length) {
               const seenRefCids = new Set(subagentRefs.map((r) => r.cascadeId));
               for (const wRef of ownSwarmManifest.workerRefs) {
@@ -1968,18 +1952,17 @@ export async function enumerateAndSyncConversations({
               conv.cascadeId,
               rawSteps,
               effectiveIsRunning,
-              resolvedLastModMs || conv.createdTimeMs || 0,
-              { isRemote, liveActivityMemoMap: activeLiveActivityMemo }
+              resolvedLastModMs || conv.createdTimeMs || 0
             );
             if (liveAct && liveAct.actionKey !== 'swarm_wait') {
               conv.liveActivity = liveAct;
-              activeLiveActivityMemo.set(cidLower, liveAct);
+              liveActivityMemo.set(cidLower, liveAct);
             } else {
               if (liveAct?.actionKey === 'swarm_wait') {
                 conv.status = 'IDLE';
               }
               conv.liveActivity = null;
-              activeLiveActivityMemo.delete(cidLower);
+              liveActivityMemo.delete(cidLower);
             }
 
             const entryAccountName = prev?.accountName || currentAccountName || '';
@@ -2054,7 +2037,7 @@ export async function enumerateAndSyncConversations({
             }
           } catch (err) {
             let offlineRecovered = false;
-            if (!isRemote && !conv.inSummaries && (!prev || prev.offlineTranscriptFallback)) {
+            if (!conv.inSummaries && (!prev || prev.offlineTranscriptFallback)) {
               if (!lazyExternalByLower) {
                 lazyExternalByLower = new Map();
                 for (const ext of loadExternalDeepStatsCache().values()) {
@@ -2153,14 +2136,12 @@ export async function enumerateAndSyncConversations({
             if (!(isRunning && (hasTailStepInfo || offlineRecovered))) {
               const cooldownMs =
                 isRunning || isReq ? ACTIVE_FAILED_RPC_COOLDOWN_MS : FAILED_RPC_COOLDOWN_MS;
-              activeCooldownMap.set(cooldownKey, { failedAt: nowPollMs, cooldownMs });
+              failedFetchCooldownMap.set(cooldownKey, { failedAt: nowPollMs, cooldownMs });
             }
             const tailStepsOnErr =
               partialTailSteps.length > 0
                 ? partialTailSteps
-                : isRemote
-                  ? []
-                  : readTranscriptTailSteps(conv.cascadeId);
+                : readTranscriptTailSteps(conv.cascadeId);
             const parkedOnErr =
               tailStepsOnErr.length > 0
                 ? isParkedOnSwarmWait(tailStepsOnErr)
@@ -2170,18 +2151,17 @@ export async function enumerateAndSyncConversations({
                 conv.status = 'IDLE';
                 conv.liveActivity = null;
               }
-              activeLiveActivityMemo.delete(conv.cascadeId.toLowerCase());
+              liveActivityMemo.delete(conv.cascadeId.toLowerCase());
             } else {
               const fallbackLive = resolveBestLiveActivity(
                 conv.cascadeId,
                 partialTailSteps,
                 true,
-                conv.lastModifiedMs || conv.createdTimeMs || 0,
-                { isRemote, liveActivityMemoMap: activeLiveActivityMemo }
+                conv.lastModifiedMs || conv.createdTimeMs || 0
               );
               conv.liveActivity = fallbackLive;
               if (fallbackLive) {
-                activeLiveActivityMemo.set(conv.cascadeId.toLowerCase(), fallbackLive);
+                liveActivityMemo.set(conv.cascadeId.toLowerCase(), fallbackLive);
               }
             }
             if (
@@ -2342,7 +2322,7 @@ export async function enumerateAndSyncConversations({
         const parentCached = getEntry(parentConv.cascadeId);
         const baseRefs = parentConv.subagentRefs || parentCached?.subagentRefs || [];
         const swarmManifest =
-          !isRemote && !parentConv.isSubagent
+          !parentConv.isSubagent
             ? readSwarmManifestForCascade(parentConv.cascadeId)
             : null;
         let refs = baseRefs;
@@ -2399,9 +2379,7 @@ export async function enumerateAndSyncConversations({
               diskMtimeMs,
               dbPath: subDbInfo?.dbPath || '',
               diskFileSig: subDbInfo?.sig || '',
-              appSource: isRemote
-                ? 'ssh'
-                : inferAppSourceFromSummary('', subDiskFiles, subCached?.appSource || 'standalone'),
+              appSource: inferAppSourceFromSummary('', subDiskFiles, subCached?.appSource || 'standalone'),
               inSummaries: false,
               needsInitialLoad: !subCached,
               isSubagent: true,
@@ -2566,37 +2544,34 @@ export async function enumerateAndSyncConversations({
         const parkedByCache =
           Boolean(cachedConv?.parkedOnSwarmWait) &&
           cachedConv.signature === buildConvSig(conv);
-        const tailSteps = isRemote ? [] : readTranscriptTailSteps(conv.cascadeId);
+        const tailSteps = readTranscriptTailSteps(conv.cascadeId);
         const isParked = tailSteps.length > 0 ? isParkedOnSwarmWait(tailSteps) : parkedByCache;
         if (isParked) {
           conv.status = 'IDLE';
           conv.liveActivity = null;
-          activeLiveActivityMemo.delete(conv.cascadeId.toLowerCase());
+          liveActivityMemo.delete(conv.cascadeId.toLowerCase());
           continue;
         }
         const fallbackMs = conv.lastModifiedMs || conv.createdTimeMs || 0;
-        const resolved = resolveBestLiveActivity(conv.cascadeId, [], true, fallbackMs, {
-          isRemote,
-          liveActivityMemoMap: activeLiveActivityMemo,
-        });
+        const resolved = resolveBestLiveActivity(conv.cascadeId, [], true, fallbackMs);
         if (resolved?.actionKey === 'swarm_wait') {
           conv.status = 'IDLE';
           conv.liveActivity = null;
-          activeLiveActivityMemo.delete(conv.cascadeId.toLowerCase());
+          liveActivityMemo.delete(conv.cascadeId.toLowerCase());
           continue;
         }
         conv.liveActivity = resolved;
         if (resolved) {
-          activeLiveActivityMemo.set(conv.cascadeId.toLowerCase(), resolved);
+          liveActivityMemo.set(conv.cascadeId.toLowerCase(), resolved);
         }
       } else if (conv.liveActivity.actionKey === 'swarm_wait') {
         conv.status = 'IDLE';
         conv.liveActivity = null;
-        activeLiveActivityMemo.delete(conv.cascadeId.toLowerCase());
+        liveActivityMemo.delete(conv.cascadeId.toLowerCase());
       }
     } else {
       conv.liveActivity = null;
-      activeLiveActivityMemo.delete(conv.cascadeId.toLowerCase());
+      liveActivityMemo.delete(conv.cascadeId.toLowerCase());
     }
   }
 
@@ -2639,7 +2614,7 @@ export async function enumerateAndSyncConversations({
   for (const rootConv of conversations) {
     const cid = rootConv.cascadeId.toLowerCase();
     const rootCached = getEntry(rootConv.cascadeId);
-    const swarmManifest = isRemote ? null : readSwarmManifestForCascade(cid);
+    const swarmManifest = readSwarmManifestForCascade(cid);
     const swarmTitle = String(swarmManifest?.title || rootCached?.swarmMeta?.title || '').trim();
     if (swarmTitle) {
       rootConv.swarmTitle = swarmTitle;
@@ -2710,7 +2685,7 @@ export async function enumerateAndSyncConversations({
         if (s.killed) {
           s.status = 'IDLE';
           s.liveActivity = null;
-          activeLiveActivityMemo.delete(subLower);
+          liveActivityMemo.delete(subLower);
           s.swarmState = 'killed';
         } else if (s.status === 'CASCADE_RUN_STATUS_RUNNING') {
           const parkedInManifest =
@@ -2720,7 +2695,7 @@ export async function enumerateAndSyncConversations({
           if (s.liveActivity?.actionKey === 'swarm_wait' || parkedInManifest) {
             s.status = 'IDLE';
             s.liveActivity = null;
-            activeLiveActivityMemo.delete(subLower);
+            liveActivityMemo.delete(subLower);
             s.swarmState = 'waiting';
           } else {
             s.swarmState = 'working';

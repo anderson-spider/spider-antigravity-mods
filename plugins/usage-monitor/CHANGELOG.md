@@ -6,6 +6,11 @@
 
 - **Atomic Settings & Snapshot Writes (`backend/atomic-file.mjs`, `backend/config.mjs`):** `saveJson` now writes `settings.json` and `cli-status-snapshot.json` to a unique `<file>.<uuid>.tmp` sibling and renames it over the target, matching the trajectory cache writer. The CLI `statusLine` reads both files while the MCP server rewrites them, and a crash or concurrent read of a half-written file previously made `loadJson` fall back to default settings.
 
+### Removed
+
+- **Unreachable Remote/SSH Endpoint Registry (`backend/endpoint-registry.mjs`, `backend/ls-rpc.mjs`, `backend/ls-discovery.mjs`):** Removed the `remote:` endpoint registry, its per-endpoint caches (`DATA_DIR/remote_caches/`), the Tier-1/Tier-2 remote Language Server transport, and `getLocalHubPorts`. Every caller (`registerRemoteEndpoint`, `setRemoteWindowRpcInvoker`) depended on a CDP `window-bridge.mjs` that was never part of this plugin, so any `remote:` `endpointId` could only return `503`. SSH hosts keep working through the local path, which discovers `ls_*.json` daemon files when the MCP server runs on the remote host.
+- **Endpoint Plumbing:** Dropped the `endpoint` parameter from the scanner, telemetry builder, and usage aggregator, the `endpointId` request field from `/api/telemetry`, `/api/session-health`, and `/api/cache/rebuild`, the `endpoint` field from telemetry payloads, and the never-shown `SSH` badge from the dashboard header. `/api/cache/rebuild` now always clears every runtime memo.
+
 ### Documentation
 
 - **Data Directory Resolution (`backend/config.mjs`, `README.md`):** Documented why the `sidecar_data` data directory still takes precedence over `${PLUGIN_DATA}`: the CLI `statusLine` is launched by `agy` outside `mcp_config.json`, never receives `${PLUGIN_DATA}`, and must find the same `settings.json` and status snapshot the MCP server writes. Corrected the README claim that fresh installations fall back to `${PLUGIN_DATA}`.

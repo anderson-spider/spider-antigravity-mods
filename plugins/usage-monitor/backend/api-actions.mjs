@@ -5,13 +5,7 @@
 
 import { randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
-import { BRIDGE_API_ROUTE_DEFS, LOCAL_ENDPOINT_ID } from '../shared/api-protocol.mjs';
-import {
-  clearRemoteEndpointCaches,
-  resolveEndpointContext,
-  trackEndpointRequestEnd,
-  trackEndpointRequestStart,
-} from './endpoint-registry.mjs';
+import { BRIDGE_API_ROUTE_DEFS } from '../shared/api-protocol.mjs';
 import { clearScannerRuntimeMemos } from './local-scanner.mjs';
 import {
   createDefaultSettingsObject,
@@ -78,36 +72,6 @@ const displayStepFields = Object.keys(projectDisplayStep({ anomaly: true, anomal
   (k) => k !== 'anomaly'
 );
 
-function buildEndpointErrorResponse(epCtx) {
-  return {
-    status: Number(epCtx?.status || 400),
-    contentType: 'application/json',
-    headers: { 'Cache-Control': 'no-store' },
-    body: JSON.stringify({
-      error: epCtx?.error || 'Invalid endpointId',
-      ...(epCtx?.retryable ? { retryable: true } : {}),
-    }),
-  };
-}
-
-function resolveActionEndpoint(data, opts) {
-  const rawId =
-    opts && opts.endpointId !== undefined
-      ? opts.endpointId
-      : isPlainObject(data) && data.endpointId !== undefined
-        ? data.endpointId
-        : undefined;
-  return resolveEndpointContext(rawId);
-}
-
-function stripEndpointField(data) {
-  if (!isPlainObject(data) || !Object.prototype.hasOwnProperty.call(data, 'endpointId')) {
-    return data;
-  }
-  const { endpointId: _ignored, ...rest } = data;
-  return rest;
-}
-
 function haveSameDisplaySteps(previous, current) {
   if (!previous || !current) return previous === current;
   if (previous.length !== current.length) return false;
@@ -124,14 +88,12 @@ function haveSameDisplaySteps(previous, current) {
 function projectDisplayTelemetry(payload, requestedRevision) {
   const active = payload.activeConversation;
   const agents = active.agents;
-  const endpointKey = payload.endpoint?.id || LOCAL_ENDPOINT_ID;
   const sourceSteps = [active.recentSteps, ...agents.map((agent) => agent.recentSteps)];
   let projected;
   let revision;
   if (typeof requestedRevision === 'string') {
-    const cacheKey = `${endpointKey}::${active.cascadeId || '__empty__'}`;
+    const cacheKey = active.cascadeId || '__empty__';
     const scope = [
-      endpointKey,
       payload.account?.status,
       payload.account?.email || payload.account?.name || '',
       active.cascadeId,
@@ -175,21 +137,14 @@ function projectDisplayTelemetry(payload, requestedRevision) {
   };
 }
 
-export async function executeTelemetryAction(data, opts = {}) {
-  const epCtx = resolveActionEndpoint(data, opts);
-  if (!epCtx.ok) {
-    return buildEndpointErrorResponse(epCtx);
-  }
-  const isRemote = epCtx.isRemote;
+export async function executeTelemetryAction(data) {
   const rawConvId = String(
-    data?.conversationId || (isRemote ? '' : process.env.ANTIGRAVITY_CONVERSATION_ID || '')
+    data?.conversationId || process.env.ANTIGRAVITY_CONVERSATION_ID || ''
   ).trim();
   const convId = rawConvId && !/[\\/]|\.\./.test(rawConvId) ? rawConvId : '';
   const force = data?.force === '1' || data?.force === true;
-  if (!isTestRuntime()) {
-    if (!isRemote && !lsRuntimeEndpoint.baseUrl) {
-      await ensureLsEndpointDiscovered({ force: false });
-    }
+  if (!isTestRuntime() && !lsRuntimeEndpoint.baseUrl) {
+    await ensureLsEndpointDiscovered({ force: false });
   }
   const rawScope = String(data?.scope || '').trim();
   const scope =
@@ -203,15 +158,8 @@ export async function executeTelemetryAction(data, opts = {}) {
     startMs: sanitizePositiveFiniteMs(data?.startMs),
     endMs: sanitizePositiveFiniteMs(data?.endMs),
     ...(scope ? { scope } : {}),
-    endpoint: epCtx.endpoint,
   };
-  let payload;
-  trackEndpointRequestStart(epCtx.endpoint);
-  try {
-    payload = await buildTelemetryPayload(convId, force, filterOpts);
-  } finally {
-    trackEndpointRequestEnd(epCtx.endpoint);
-  }
+  const payload = await buildTelemetryPayload(convId, force, filterOpts);
   const isScopedConsumptionPayload =
     payload?.scope === 'consumption' || payload?.scope === 'consumption-presets';
   const responsePayload =
@@ -226,30 +174,16 @@ export async function executeTelemetryAction(data, opts = {}) {
   };
 }
 
-export async function executeSessionHealthAction(data, opts = {}) {
-  const epCtx = resolveActionEndpoint(data, opts);
-  if (!epCtx.ok) {
-    return buildEndpointErrorResponse(epCtx);
-  }
-  const isRemote = epCtx.isRemote;
+export async function executeSessionHealthAction(data) {
   const rawConvId = String(
-    data?.conversationId || (isRemote ? '' : process.env.ANTIGRAVITY_CONVERSATION_ID || '')
+    data?.conversationId || process.env.ANTIGRAVITY_CONVERSATION_ID || ''
   ).trim();
   const convId = rawConvId && !/[\\/]|\.\./.test(rawConvId) ? rawConvId : '';
   const force = data?.force === '1' || data?.force === true;
-  if (!isTestRuntime() && !isRemote && !lsRuntimeEndpoint.baseUrl) {
+  if (!isTestRuntime() && !lsRuntimeEndpoint.baseUrl) {
     await ensureLsEndpointDiscovered({ force: false });
   }
-  let payload;
-  trackEndpointRequestStart(epCtx.endpoint);
-  try {
-    payload = await buildTelemetryPayload(convId, force, {
-      range: 'today',
-      endpoint: epCtx.endpoint,
-    });
-  } finally {
-    trackEndpointRequestEnd(epCtx.endpoint);
-  }
+  const payload = await buildTelemetryPayload(convId, force, { range: 'today' });
 
   const active = payload?.activeConversation || {};
   const subagentCount = Number(active.subagentCount || 0);
@@ -313,7 +247,7 @@ export async function executeSessionHealthAction(data, opts = {}) {
 
 export function executeSettingsAction(data) {
   const current = loadSettings();
-  const payload = isPlainObject(data) ? stripEndpointField(data) : {};
+  const payload = isPlainObject(data) ? data : {};
   const updated = mergeSettingsPatch(current, payload);
   if (!saveJson(SETTINGS_FILE, updated)) {
     return {
@@ -372,15 +306,8 @@ export function executeResetSettingsAction() {
   };
 }
 
-export function executeRebuildCacheAction(data = undefined, opts = {}) {
-  const epCtx = resolveActionEndpoint(data, opts);
-  if (!epCtx.ok) {
-    return buildEndpointErrorResponse(epCtx);
-  }
-  const ok = epCtx.isRemote
-    ? clearRemoteEndpointCaches(epCtx.id)
-    : clearRuntimeCaches();
-  if (!ok) {
+export function executeRebuildCacheAction() {
+  if (!clearRuntimeCaches()) {
     return {
       ok: false,
       status: 500,
@@ -389,20 +316,15 @@ export function executeRebuildCacheAction(data = undefined, opts = {}) {
       body: JSON.stringify({ ok: false, error: 'Failed to clear trajectory cache' }),
     };
   }
-  const cachePrefix = `${epCtx.id}::`;
-  for (const key of Array.from(displayStepsCache.keys())) {
-    if (key.startsWith(cachePrefix)) {
-      displayStepsCache.delete(key);
-    }
-  }
-  clearScannerRuntimeMemos(epCtx.isRemote ? epCtx.id : null);
-  clearTelemetryBuilderMemo(epCtx.id);
+  displayStepsCache.clear();
+  clearScannerRuntimeMemos();
+  clearTelemetryBuilderMemo();
   return {
     ok: true,
     status: 200,
     contentType: 'application/json',
     headers: { 'Cache-Control': 'no-store' },
-    body: JSON.stringify({ ok: true, endpointId: epCtx.id, clearedAt: Date.now() }),
+    body: JSON.stringify({ ok: true, clearedAt: Date.now() }),
   };
 }
 
@@ -410,19 +332,19 @@ const BRIDGE_ROUTE_LOOKUP = new Map(
   BRIDGE_API_ROUTE_DEFS.map((r) => [`${r.method}:${r.path}`, r.action])
 );
 
-export async function dispatchBridgeApiRequest(pathname, method, data, opts = undefined) {
+export async function dispatchBridgeApiRequest(pathname, method, data) {
   const action = BRIDGE_ROUTE_LOOKUP.get(`${String(method || '').toUpperCase()}:${pathname}`);
   switch (action) {
     case 'telemetry':
-      return executeTelemetryAction(data, opts);
+      return executeTelemetryAction(data);
     case 'session_health':
-      return executeSessionHealthAction(data, opts);
+      return executeSessionHealthAction(data);
     case 'settings':
       return executeSettingsAction(data);
     case 'settings_reset':
       return executeResetSettingsAction();
     case 'cache_rebuild':
-      return executeRebuildCacheAction(data, opts);
+      return executeRebuildCacheAction();
     default:
       return {
         status: 404,

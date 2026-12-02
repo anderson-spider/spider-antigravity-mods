@@ -1,9 +1,7 @@
 /**
- * @fileoverview Shared API route definitions and endpoint constants for
- * Usage & Speed Monitor (MCP server, backend dispatcher, and dashboard UI).
+ * @fileoverview Shared API route definitions for Usage & Speed Monitor
+ * (MCP server, backend dispatcher, and dashboard UI).
  */
-
-export const LOCAL_ENDPOINT_ID = 'local';
 
 export const BRIDGE_API_ROUTE_DEFS = Object.freeze([
   Object.freeze({ path: '/api/telemetry', method: 'GET', action: 'telemetry' }),

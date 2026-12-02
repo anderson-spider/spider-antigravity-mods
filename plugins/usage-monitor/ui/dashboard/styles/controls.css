@@ -58,23 +58,6 @@
   flex-shrink: 0;
 }
 
-.endpoint-ssh-badge {
-  display: inline-flex;
-  align-items: center;
-  padding: 1px 7px;
-  font-family: var(--font-mono);
-  font-size: var(--fs-xs);
-  font-weight: 600;
-  line-height: 1.45;
-  letter-spacing: 0.02em;
-  border-radius: var(--radius-pill);
-  border: 1px solid var(--accent-primary-border);
-  background: var(--accent-primary-soft);
-  color: var(--accent-primary);
-  white-space: nowrap;
-  flex-shrink: 0;
-}
-
 .status-tag {
   display: inline-flex;
   align-items: center;
