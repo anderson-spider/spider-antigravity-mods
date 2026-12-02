@@ -155,13 +155,11 @@ test('App reacts to surface transitions between global and aux_pane', async (t) 
   await Promise.resolve();
 
   const convSelectEl = appInst.el.querySelector('.custom-select');
-  const titleEl = appInst.el.querySelector('.session-current-title');
   assert.ok(convSelectEl);
-  assert.ok(titleEl);
+  assert.equal(appInst.el.querySelector('.session-current-title'), null);
 
   // Initially on global: conversation dropdown visible, all 4 tabs, live_tasks mounted
   assert.equal(convSelectEl.hasAttribute('hidden'), false);
-  assert.equal(titleEl.hasAttribute('hidden'), true);
   assert.deepEqual(
     appInst.el.querySelectorAll('.pill-tab').map((el) => el.dataset.pillValue),
     ['overview', 'consumption', 'steps', 'settings']
@@ -176,9 +174,8 @@ test('App reacts to surface transitions between global and aux_pane', async (t) 
 
   assert.equal(uiStore.getState().surface, 'aux_pane');
   assert.equal(uiStore.getState().activeView, 'overview');
-  assert.equal(convSelectEl.hasAttribute('hidden'), true);
-  assert.equal(titleEl.hasAttribute('hidden'), false);
-  assert.equal(titleEl.textContent, 'Current Chat Session');
+  // Conversation selector stays visible on aux_pane so users can pin a session when multiple chats run
+  assert.equal(convSelectEl.hasAttribute('hidden'), false);
   assert.deepEqual(
     appInst.el.querySelectorAll('.pill-tab').map((el) => el.dataset.pillValue),
     ['overview', 'steps', 'settings']
@@ -195,14 +192,13 @@ test('App reacts to surface transitions between global and aux_pane', async (t) 
   // Consumption preset prefetch is a no-op on aux_pane
   assert.equal(await prefetchConsumptionPresets(), false);
 
-  // Transition back to global restores dropdown, 4 tabs, and live_tasks
+  // Transition back to global keeps dropdown visible and restores 4 tabs + live_tasks
   currentSurface = 'global';
   for (const cb of surfaceCallbacks) cb('global');
   uiStore.flushSync?.();
   await Promise.resolve();
 
   assert.equal(convSelectEl.hasAttribute('hidden'), false);
-  assert.equal(titleEl.hasAttribute('hidden'), true);
   assert.deepEqual(
     appInst.el.querySelectorAll('.pill-tab').map((el) => el.dataset.pillValue),
     ['overview', 'consumption', 'steps', 'settings']
