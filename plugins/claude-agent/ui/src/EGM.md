@@ -48,12 +48,12 @@ Child packages:
 
 - `[bridge.ts:MAX_TOTAL_IN_FLIGHT]` is `4`, the host's limit on in-flight tool calls per view.
 - `[bridge.ts:RESERVED_POLL_SLOTS]` is `1`, so `[bridge.ts:MAX_INTERACTIVE_IN_FLIGHT]` is `3`.
-- An interactive call gets a slot only when `interactiveActive < 3` and `interactiveActive + pollInFlightCount < 4` (`[bridge.ts:ServerBridge.canAcquireInteractive]`). Otherwise it waits in a FIFO queue with no timeout.
+- An interactive call gets a slot only when `interactiveActive < 3` and `interactiveActive + pollKeysInFlight.size < 4` (`[bridge.ts:ServerBridge.canAcquireInteractive]`). Otherwise it waits in a FIFO queue with no timeout.
 
 ### Polling (`[bridge.ts:ServerBridge.pollTool]`)
 
 - A poll never queues. It returns `{ok: false, text: 'Poll already active'}` right away in either case:
-  - A poll is in flight, and either `activePollSessionId` (the key of the most recently started poll, cleared only when no poll is in flight) equals this poll's key, or 2 polls are already running. The key is `sessionId ?? '__catalog__'`.
+  - A poll with the same key is in flight, or 2 polls (`[bridge.ts:MAX_POLLS_IN_FLIGHT]`) are already running. The key is `sessionId ?? '__catalog__'`, and a key leaves `pollKeysInFlight` when its own poll settles, whatever the other poll is doing.
   - The total number of in-flight calls has reached 4.
 - The bridge sets no timeout of its own: `waitMs` is forwarded to the server unchanged.
 

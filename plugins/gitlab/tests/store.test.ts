@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createStore, defaultState } from '../server/store.ts'
@@ -112,6 +112,57 @@ test('persists registered repos with deduplication, removal, backwards compat, a
     const afterRemoveKey = await store.removeRepo('gitlab.example.com|team/api')
     expect(afterRemoveKey.repos).toEqual([])
   } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('keeps the newest viewed path when an MR passes the viewed-paths cap', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'gitlab-store-viewed-cap-'))
+  try {
+    const mrKey = 'gitlab.example.com:g/p:7'
+    const paths = Array.from({ length: 1_000 }, (_, i) => `src/file-${i}.ts`)
+    writeFileSync(
+      join(dir, 'dashboard-state.json'),
+      JSON.stringify({ ...defaultState(), filesViewed: { [mrKey]: { sha: 'sha-1', paths } } }),
+      'utf8',
+    )
+    const next = await createStore(dir).setFileViewed(mrKey, 'sha-1', 'src/newest.ts', true)
+    const stored = next.filesViewed[mrKey]!.paths
+    expect(stored).toHaveLength(1_000)
+    expect(stored.includes('src/newest.ts')).toBe(true)
+    expect(stored.includes('src/file-0.ts')).toBe(false)
+    expect(stored.includes('src/file-999.ts')).toBe(true)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('refuses to save, and keeps the file, when the state file exists but cannot be read', async () => {
+  // root reads a mode-000 file, so the unreadable-file case cannot be set up
+  if (process.getuid?.() === 0) return
+  const dir = mkdtempSync(join(tmpdir(), 'gitlab-store-unreadable-'))
+  const statePath = join(dir, 'dashboard-state.json')
+  try {
+    await createStore(dir).saveView({ id: 'v-keep', name: 'Keep me', filters: { q: 'draft:no' } })
+    const before = readFileSync(statePath, 'utf8')
+    chmodSync(statePath, 0o000)
+
+    const store = createStore(dir)
+    let message = ''
+    try {
+      await store.savePreferences({ autoRefresh: false })
+    } catch (err) {
+      message = err instanceof Error ? err.message : String(err)
+    }
+    expect(message.includes('dashboard-state.json')).toBe(true)
+    // Reads still answer, from the last state this process knows.
+    expect(await store.load()).toEqual(defaultState())
+
+    chmodSync(statePath, 0o600)
+    expect(readFileSync(statePath, 'utf8')).toBe(before)
+    expect((await createStore(dir).load()).savedViews[0]?.id).toBe('v-keep')
+  } finally {
+    if (existsSync(statePath)) chmodSync(statePath, 0o600)
     rmSync(dir, { recursive: true, force: true })
   }
 })

@@ -80,7 +80,7 @@ export async function listDirectories(
     try {
       const st = await stat(abs)
       if (st.isDirectory()) {
-        // Return the exact directory itself plus its subdirectories.
+        // An existing directory: list its subdirectories.
         parentDir = abs
         prefix = ''
       } else {

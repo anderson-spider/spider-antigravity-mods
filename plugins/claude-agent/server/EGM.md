@@ -201,7 +201,8 @@ App-only tools, marked with `[tools.ts:APP_ONLY_META]` (`ui.visibility: ['app']`
 - `[store.ts:createStore]` stores state in `<dataDir>/claude-agent-state.json`. Without a `dataDir`, state lives in memory only.
 - Writes are atomic: a temp file with mode `0o600` is written, then renamed over the target. The directory is created with mode `0o700`.
 - All mutations are serialized through a promise queue.
-- An unparseable file is renamed to `*.corrupt-<epochMs>`, and the store resets to defaults.
+- An unparseable file is renamed to `*.corrupt-<epochMs>`, and the store resets to defaults. A missing file is the default state.
+- A file that exists but cannot be read (any read error other than `ENOENT`) is left alone: `load` answers from the last state held in memory (defaults when none), and a mutation rejects with `Could not read claude-agent-state.json (<code>); nothing was saved.` instead of writing over the file.
 - Caps:
   - `[store.ts:MAX_SESSIONS]` = `100`. Archived sessions are evicted first.
   - `[store.ts:MAX_ITEMS_PER_SESSION]` = `300`, keeping the newest.

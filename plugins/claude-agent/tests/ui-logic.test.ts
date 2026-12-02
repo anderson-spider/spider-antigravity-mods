@@ -301,3 +301,44 @@ test('pane clearing helpers clear active non-archived sessions on external archi
   )
   assert.equal(shouldClearActiveAfterPollUpdate(inspectedArchived, restoredByPoll), false)
 })
+
+test('ServerBridge admits a new poll for a session once its own poll returned, even while an older poll is still in flight', async () => {
+  const { ServerBridge } = await import('../ui/src/bridge.ts')
+  type ToolResult = { content: { type: 'text'; text: string }[]; structuredContent?: Record<string, unknown> }
+  const pending = new Map<string, (result: ToolResult) => void>()
+  let calls = 0
+  const app = {
+    getHostCapabilities: () => ({}),
+    callServerTool: ({ arguments: args }: { arguments: { sessionId?: string } }) => {
+      calls++
+      return new Promise<ToolResult>(resolve => pending.set(args.sessionId ?? '__catalog__', resolve))
+    },
+  }
+  const bridge = new ServerBridge(app as never)
+  const done: ToolResult = { content: [], structuredContent: {} }
+
+  // The view switches from session A to session B while A's long poll is still waiting.
+  const pollA = bridge.pollTool({ sessionId: 'A' })
+  const pollB = bridge.pollTool({ sessionId: 'B' })
+  assert.equal(calls, 2)
+
+  // While both are in flight: the same key and a third poll are refused.
+  assert.deepEqual(await bridge.pollTool({ sessionId: 'B' }), { ok: false, text: 'Poll already active' })
+  assert.deepEqual(await bridge.pollTool({ sessionId: 'A' }), { ok: false, text: 'Poll already active' })
+  assert.deepEqual(await bridge.pollTool({}), { ok: false, text: 'Poll already active' })
+  assert.equal(calls, 2)
+
+  // B returns first. Its next poll must start now, not after A's poll ends.
+  pending.get('B')!(done)
+  assert.equal((await pollB).ok, true)
+  const nextB = bridge.pollTool({ sessionId: 'B' })
+  assert.equal(calls, 3)
+
+  // A is still in flight, so a second poll for A stays refused.
+  assert.deepEqual(await bridge.pollTool({ sessionId: 'A' }), { ok: false, text: 'Poll already active' })
+
+  pending.get('A')!(done)
+  pending.get('B')!(done)
+  assert.equal((await pollA).ok, true)
+  assert.equal((await nextB).ok, true)
+})

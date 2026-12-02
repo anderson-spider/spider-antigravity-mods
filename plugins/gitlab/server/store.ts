@@ -155,7 +155,7 @@ function sanitizeViewed(raw: unknown): Record<string, ViewedRecord> {
     const rec = val as Record<string, unknown>
     const sha = cleanStr(rec.sha, 80)
     if (!sha || !Array.isArray(rec.paths)) continue
-    const paths = [...new Set(rec.paths.filter((p): p is string => typeof p === 'string' && p.length > 0 && p.length <= 512))].slice(0, MAX_VIEWED_PATHS)
+    const paths = [...new Set(rec.paths.filter((p): p is string => typeof p === 'string' && p.length > 0 && p.length <= 512))].slice(-MAX_VIEWED_PATHS)
     if (paths.length > 0) out[key] = { sha, paths }
   }
   return out
@@ -212,17 +212,27 @@ export function createStore(dataDir?: string): Store {
   let memory = defaultState()
   let writeChain: Promise<void> = Promise.resolve()
 
-  async function readDisk(): Promise<DashboardState> {
+  /**
+   * Reads the state file. A missing file is the default state and an unparsable one is set aside as `.corrupt-<ms>`.
+   * Any other read failure (permissions, too many open files) leaves the file alone: a read answers with the last
+   * state this process knows, and a read made to save (`forWrite`) throws, so the save cannot replace a file it
+   * never read.
+   */
+  async function readDisk(forWrite = false): Promise<DashboardState> {
     if (!filePath) return structuredClone(memory)
+    let raw: string
     try {
-      const raw = await readFile(filePath, 'utf8')
-      try {
-        memory = sanitizeState(JSON.parse(raw))
-      } catch {
-        await rename(filePath, `${filePath}.corrupt-${Date.now()}`).catch(() => undefined)
-        memory = defaultState()
-      }
+      raw = await readFile(filePath, 'utf8')
+    } catch (err) {
+      const code = (err as NodeJS.ErrnoException | undefined)?.code
+      if (code === 'ENOENT') memory = defaultState()
+      else if (forWrite) throw new Error(`Could not read dashboard-state.json (${code ?? 'read error'}); nothing was saved.`)
+      return structuredClone(memory)
+    }
+    try {
+      memory = sanitizeState(JSON.parse(raw))
     } catch {
+      await rename(filePath, `${filePath}.corrupt-${Date.now()}`).catch(() => undefined)
       memory = defaultState()
     }
     return structuredClone(memory)
@@ -248,7 +258,7 @@ export function createStore(dataDir?: string): Store {
     load: readDisk,
 
     async savePreferences(patch) {
-      const current = await readDisk()
+      const current = await readDisk(true)
       current.preferences = sanitizePreferences(patch, current.preferences)
       return persist(current)
     },
@@ -256,7 +266,7 @@ export function createStore(dataDir?: string): Store {
     async saveView(input) {
       const name = cleanStr(input.name, 80)
       if (!name) throw new Error('View name is required.')
-      const current = await readDisk()
+      const current = await readDisk(true)
       const id = cleanStr(input.id, 64) ?? `view-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`
       const view: SavedView = { id, name, filters: sanitizeFilters(input.filters) }
       const idx = current.savedViews.findIndex((v) => v.id === id)
@@ -269,7 +279,7 @@ export function createStore(dataDir?: string): Store {
     },
 
     async deleteView(id) {
-      const current = await readDisk()
+      const current = await readDisk(true)
       current.savedViews = current.savedViews.filter((v) => v.id !== id)
       return persist(current)
     },
@@ -279,7 +289,7 @@ export function createStore(dataDir?: string): Store {
       const headSha = cleanStr(sha, 80)
       const filePathKey = cleanStr(path, 512)
       if (!key || !headSha || !filePathKey) return readDisk()
-      const current = await readDisk()
+      const current = await readDisk(true)
       const existing = current.filesViewed[key]
       // Invalidate previous paths automatically when the MR head SHA changes
       const paths = new Set(existing && existing.sha === headSha ? existing.paths : [])
@@ -288,7 +298,7 @@ export function createStore(dataDir?: string): Store {
       // Re-insert at the end for simple LRU ordering
       delete current.filesViewed[key]
       if (paths.size > 0) {
-        current.filesViewed[key] = { sha: headSha, paths: [...paths].slice(0, MAX_VIEWED_PATHS) }
+        current.filesViewed[key] = { sha: headSha, paths: [...paths].slice(-MAX_VIEWED_PATHS) }
       }
       const keys = Object.keys(current.filesViewed)
       while (keys.length > MAX_VIEWED_MRS) {
@@ -305,7 +315,7 @@ export function createStore(dataDir?: string): Store {
       if (!rawPath || !host || !project) throw new Error('Repo requires path, host, and project.')
       const normPath = normalizeRepoPath(rawPath)
       const key = repoProjectKey(host, project)
-      const current = await readDisk()
+      const current = await readDisk(true)
       current.repos = current.repos.filter(
         (r) => repoProjectKey(r.host, r.project) !== key && normalizeRepoPath(r.path) !== normPath,
       )
@@ -319,7 +329,7 @@ export function createStore(dataDir?: string): Store {
       if (!cleaned) return readDisk()
       const normPath = normalizeRepoPath(cleaned)
       const lowerTarget = cleaned.toLowerCase()
-      const current = await readDisk()
+      const current = await readDisk(true)
       current.repos = current.repos.filter(
         (r) => normalizeRepoPath(r.path) !== normPath && repoProjectKey(r.host, r.project) !== lowerTarget,
       )
