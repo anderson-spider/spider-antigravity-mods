@@ -294,12 +294,7 @@ export const SettingsGeneralTab = defineComponent({
     function renderCloudStatus(cs) {
       if (!cs) return;
       latestCloudStatus = cs;
-      const srcLabel =
-        cs.source === 'remote'
-          ? t('settings.gen.srcRemote')
-          : cs.source === 'local'
-            ? t('settings.gen.srcLocal')
-            : t('settings.gen.srcDefault');
+      const srcLabel = cs.source === 'local' ? t('settings.gen.srcLocal') : t('settings.gen.srcDefault');
       patchText(pricingCountVal, t('settings.gen.modelCount', { count: cs.modelCount || 0 }));
       patchText(
         pricingSyncSub,

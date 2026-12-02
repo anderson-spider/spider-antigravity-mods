@@ -218,7 +218,6 @@ export function formatFindingForLocale(finding, locale = 'en-US') {
 }
 
 export function formatHealthContextAttachment(payload, locale = 'en-US') {
-  const dict = COPY[locale] || COPY['en-US'];
   const conv = payload?.conversation || {};
   const ctx = payload?.context || {};
   const health = payload?.sessionHealth || {};

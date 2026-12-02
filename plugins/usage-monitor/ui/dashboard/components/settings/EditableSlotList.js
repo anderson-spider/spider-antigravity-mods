@@ -1,7 +1,7 @@
 /**
  * @fileoverview Reusable Drag-Sortable & `+` / `-` / `↑` / `↓` Dynamic Slot List (`EditableSlotList.js`).
- * Powers Topbar Capsule Slots (1..5), Hover Popup Modules (0..4),
- * Live Overview Modules (1..4), First-Row Metrics (1..4), and Step Table Columns (2..12).
+ * Powers Topbar Capsule Slots (1..5), Live Overview Modules (1..5),
+ * First-Row Metrics (1..4), and Step Table Columns (2..14).
  * Supports smooth pointer-based drag reordering with live preview callbacks (`onPreview`)
  * and single-commit persistence on drop (`onChange`).
  */

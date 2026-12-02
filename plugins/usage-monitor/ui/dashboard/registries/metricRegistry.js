@@ -24,6 +24,7 @@ import { OVERVIEW_METRIC_KEYS, TOPBAR_SLOT_KEYS } from '../../../shared/settings
 import {
   formatCompactCapsuleCost,
   formatCompactCapsuleTtft,
+  isPresentNumber,
   resolveCapsuleQuotaSlotPct,
 } from '../../../shared/telemetry-display-rules.mjs';
 
@@ -53,21 +54,21 @@ export function resolveQuotaCapsuleSummary(quotas) {
   const defaultPoolName = t('quota.activePoolFallback');
   const wkTag = t('quota.wkTag');
 
-  if (activePool && Number.isFinite(Number(activePool.remainingPct))) {
+  if (activePool && isPresentNumber(activePool.remainingPct)) {
     candidates.push({
       pct: Number(activePool.remainingPct),
       label: activePool.poolLabel || activePool.family || defaultPoolName,
       windowTag: '5h',
     });
   }
-  if (activePool && Number.isFinite(Number(activePool.weeklyRemainingPct))) {
+  if (activePool && isPresentNumber(activePool.weeklyRemainingPct)) {
     candidates.push({
       pct: Number(activePool.weeklyRemainingPct),
       label: activePool.poolLabel || activePool.family || defaultPoolName,
       windowTag: wkTag,
     });
   }
-  if (!candidates.length && weekly && Number.isFinite(Number(weekly.remainingPct))) {
+  if (!candidates.length && weekly && isPresentNumber(weekly.remainingPct)) {
     candidates.push({
       pct: Number(weekly.remainingPct),
       label: weekly.poolFamily || t('quota.weeklyShort'),
@@ -77,10 +78,10 @@ export function resolveQuotaCapsuleSummary(quotas) {
   if (!candidates.length && pools.length > 0) {
     for (const p of pools) {
       const pLabel = p?.poolLabel || p?.family || defaultPoolName;
-      if (p && Number.isFinite(Number(p.remainingPct))) {
+      if (p && isPresentNumber(p.remainingPct)) {
         candidates.push({ pct: Number(p.remainingPct), label: pLabel, windowTag: '5h' });
       }
-      if (p && Number.isFinite(Number(p.weeklyRemainingPct))) {
+      if (p && isPresentNumber(p.weeklyRemainingPct)) {
         candidates.push({ pct: Number(p.weeklyRemainingPct), label: pLabel, windowTag: wkTag });
       }
     }

@@ -238,7 +238,8 @@ function buildHeatmapMonthTicks(slots, firstDow, totalWeeks) {
  *
  * @returns {{
  *   el: HTMLElement,
- *   update: (series?: Array<object>) => void
+ *   update: (series?: Array<object>) => void,
+ *   destroy: () => void
  * }}
  */
 export function createTrendAreaChart() {

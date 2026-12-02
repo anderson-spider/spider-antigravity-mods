@@ -1,5 +1,16 @@
 # Changelog
 
+## 2.2.7 - 2026-12-02
+
+### Fixed
+
+- **Missing Quota Window Shown as "0% left" (`shared/telemetry-display-rules.mjs`, `ui/dashboard/registries/metricRegistry.js`):** When a pool had live data for only one window, the backend sent `null` for the other, and the automatic quota slot read that `null` as 0%. The capsule bar, the CLI `statusLine` `quota_auto` slot, and the Overview "tightest quota" cell then showed "0% left" in the danger tone. A missing window is now ignored, so the slot shows the window that has data, falls back to the weekly quota and then to the other pools, and stays empty when nothing has a value. A real 0% is still shown.
+- **Unpriced Steps Plotted as $0 (`ui/dashboard/components/charts/SessionStepCharts.js`):** In the Steps view cost charts, a step whose model has no price (`costUsd: null`) was drawn as a `$0` point and counted as a fit sample, while the step table showed it as pending. Such steps are now excluded from the cost line and from the cost fit.
+
+### Removed
+
+- **Leftover Cloud-sync Label (`ui/dashboard/views/settings/SettingsGeneralTab.js`):** Dropped the unreachable `remote` pricing-source branch and its `settings.gen.srcRemote` string; the backend only reports `builtin` or `local`. Also removed an unused import and an unused variable, and corrected stale counts and algorithm names in code comments.
+
 ## 2.2.6 - 2026-12-02
 
 ### Fixed

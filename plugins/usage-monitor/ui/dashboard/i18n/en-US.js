@@ -476,7 +476,6 @@ export const I18N_MESSAGES_EN_US = Object.freeze({
   'settings.gen.pricingLabel': 'Pricing Catalog',
   'settings.gen.versionLabel': 'Current Version',
   'settings.gen.modelCount': '{count} models',
-  'settings.gen.srcRemote': 'Cloud synced',
   'settings.gen.srcLocal': 'Local file',
   'settings.gen.srcDefault': 'Built-in',
   'settings.gen.syncAt': 'Synced {time}',

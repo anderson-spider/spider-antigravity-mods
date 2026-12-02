@@ -4,8 +4,7 @@
  * 包含两部分能力：
  * 1. `createSessionLineChart`：查看当前会话（支持主代理 / 子代理 / 全部汇总）所有模型的步进变化，
  *    支持切换 `总Token`（累计调用总量）、`上下文`（单步上下文体积）、`TPS`、`首字`、`费用` 五大维度；
- * 2. `createModelFitChart`：查看指定模型或全部模型的 `TPS`、`首字`、`缓存`、`费用` 散点与鲁棒局部加权线性回归（LOWESS + OLS 基准）拟合曲线，
- *    内置视图级模型锁定状态机，进入视图时自动锚定当前调用模型，停留在视图期间绝不随轮询跳变。
+ * 2. `createModelFitChart`：查看指定模型或全部模型的 `TPS`、`首字`、`缓存`、`费用` 散点与局部加权线性回归（三次立方核 LOESS + OLS 基准）拟合曲线。
  */
 
 import { h, patchAttr, patchClasses, patchStyleVar, patchText } from '../../core/domPatch.js';
@@ -22,6 +21,7 @@ import {
 } from '../../core/formatters.js';
 import { SVG_NS } from '../../icons/SvgIcon.js';
 import { getEffectiveLocale, t } from '../../i18n/index.js';
+import { isPresentNumber } from '../../../../shared/telemetry-display-rules.mjs';
 
 let sessionChartUid = 0;
 
@@ -148,7 +148,7 @@ export function computeLinearFit(ys, { minVal = 0, maxVal = Infinity, xs = null 
 }
 
 /**
- * 学术论文级回归与 95% 置信带计算引擎（Cleveland & Devlin 高斯局部加权线性回归 LOESS + 精确帽子矩阵标准误，
+ * 学术论文级回归与 95% 置信带计算引擎（Cleveland & Devlin 三次立方核（tricube）局部加权线性回归 LOESS + 精确帽子矩阵标准误，
  * 小样本 n <= 5 时自动采用精确 OLS 线性回归与双曲 t 分布 95% 置信区间，等同于 R `ggplot2::geom_smooth(se = TRUE)`）。
  *
  * @param {number[]} xs 严格递增或单调的样本横坐标序列
@@ -262,7 +262,7 @@ export function computePublicationFit(
     };
   }
 
-  // n >= 6：Cleveland 高斯局部加权一阶线性回归（LOESS）+ 精确帽子矩阵杠杆度 95% CI 置信带
+  // n >= 6：Cleveland 三次立方核（tricube）局部加权一阶线性回归（LOESS）+ 精确帽子矩阵杠杆度 95% CI 置信带
   const q = Math.max(5, Math.min(n, Math.ceil(span * n)));
   const wBuf = new Float64Array(n);
   const sortedXs = q <= n && xs.slice(0, n).every(
@@ -1095,7 +1095,7 @@ export function createSessionLineChart() {
       const modelCumTok = (perModelRunningTokens.get(gk) || 0) + stepTotalTok;
       perModelRunningTokens.set(gk, modelCumTok);
 
-      const stepCost = Number.isFinite(Number(st.costUsd)) ? Math.max(0, Number(st.costUsd)) : null;
+      const stepCost = isPresentNumber(st.costUsd) ? Math.max(0, Number(st.costUsd)) : null;
       if (stepCost !== null) {
         runningCost += stepCost;
         perModelRunningCost.set(gk, (perModelRunningCost.get(gk) || 0) + stepCost);
@@ -1521,7 +1521,7 @@ export function createSessionLineChart() {
  * - 全宽水平参考网格与底部线性步序刻度轴（内嵌左对齐 Y 轴刻度标签，零左右缩进留白）；
  * - 半透明冷蓝灰实心观测散点（自然呈现重叠密度）；
  * - 围绕回归曲线的 95% CI 置信区间阴影带（绝不向 y=0 做面积图填充）；
- * - 高斯局部线性回归曲线（LOESS, n >= 6）或精确线性回归（OLS, n <= 5），配相关系数 r 与拟合优度 R²。
+ * - 三次立方核（tricube）局部线性回归曲线（LOESS, n >= 6）或精确线性回归（OLS, n <= 5），配相关系数 r 与拟合优度 R²。
  */
 export function createModelFitChart() {
   const DEFAULT_VIEW_W = 460;
@@ -2016,7 +2016,7 @@ export function createModelFitChart() {
         valid = !st.isCompactionStep && Number.isFinite(st.cacheHitPct) && st.cacheHitPct >= 0;
         rawVal = valid ? Number(st.cacheHitPct) : 0;
       } else if (metric === 'cost') {
-        valid = Number.isFinite(Number(st.costUsd)) && Number(st.costUsd) >= 0;
+        valid = isPresentNumber(st.costUsd) && Number(st.costUsd) >= 0;
         rawVal = valid ? Number(st.costUsd) : 0;
       }
       if (valid) {
