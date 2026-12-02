@@ -28,6 +28,7 @@ Pure helpers of the MR Dashboard UI. They do not touch the DOM, the network, or 
   - Chat context items: `buildMrContextItem`, `buildDiscussionContextItem`, `buildJobContextItem`, `buildDiffLineContextItem`, `toggleChatContextItem`, `upsertChatContextItem`, `composeChatContextPayload` [handoff.ts:composeChatContextPayload].
   - Helpers: `UNTRUSTED_DATA_NOTE`, `isBotAuthor`, `isBotDiscussion`, `canFixDiscussion`, `formatDiscussionLocation`, `truncateBounded` [handoff.ts:UNTRUSTED_DATA_NOTE].
 - `diff.ts`: `parseUnifiedDiff` returns `DiffHunk[]`, whose lines have type `ctx`, `add`, or `del`. Also `buildSplitPairs` for the side-by-side view and `tokenizeCode`, which produces `plain`, `kw`, `str`, `com`, and `num` tokens. Types: `DiffHunk`, `DiffLine`, `SplitPair`, `SyntaxToken` [diff.ts:parseUnifiedDiff] [diff.ts:buildSplitPairs] [diff.ts:tokenizeCode] [diff.ts:DiffLine].
+- `actions.ts`: `RunAction`, the `(action, extra?) => Promise<boolean>` type of App's `runAction` and the `onRunAction` prop, and `submitDraft(write, clear)`, which awaits `write()` and returns its result [actions.ts:RunAction] [actions.ts:submitDraft].
 - `fileTree.ts`: `buildDiffFileTree`, `filterDiffFiles`, `splitFilePath`. Types: `DiffTreeNode` (`DiffTreeDirNode` or `DiffTreeFileNode`), `SplitPath` [fileTree.ts:buildDiffFileTree] [fileTree.ts:DiffTreeNode] [fileTree.ts:SplitPath].
 
 ## Invariants
@@ -79,6 +80,10 @@ Pure helpers of the MR Dashboard UI. They do not touch the DOM, the network, or 
 - `buildDiffFileTree` merges single-child directories into one node and sorts directories before files, both by name [fileTree.ts:finalizeDir] [fileTree.ts:buildDiffFileTree].
 - Resolved threads and bot threads are hidden by default. Their counts always cover the whole input [discussions.ts:DEFAULT_DISCUSSION_FILTER] [discussions.ts:filterAndSortDiscussions].
 - These functions do not mutate their inputs; they sort copies and update with spread copies [query.ts:filterAndSortMrs] [sync.ts:purgeTabCacheSnapshot].
+
+### Actions
+
+- `submitDraft` calls `clear()` only when `write()` resolves `true`. On `false` it leaves the draft alone, and a rejection propagates without calling `clear()` [actions.ts:submitDraft].
 
 ## Side Effects
 

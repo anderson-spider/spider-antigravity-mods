@@ -1,6 +1,7 @@
 import { useApp, useHostStyles } from '@modelcontextprotocol/ext-apps/react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ServerBridge } from '../bridge.ts'
+import type { RunAction } from '../lib/actions.ts'
 import {
   buildAttachContext,
   buildDiffLineContextItem,
@@ -892,8 +893,8 @@ export function App() {
     void fetchList(true, { resetBackoff: true, coalesce: true })
   }
 
-  const runAction = async (action: string, extra: Record<string, unknown> = {}) => {
-    if (!bridge || !activeTab) return
+  const runAction: RunAction = async (action, extra = {}) => {
+    if (!bridge || !activeTab) return false
     setActionBusy(true)
     const res = await bridge.callTool('gitlab_ui_action', {
       host: activeTab.host,
@@ -905,7 +906,7 @@ export function App() {
     setActionBusy(false)
     if (!res.ok) {
       pushToast(`Action "${action}" failed`, res.text, 'error')
-      return
+      return false
     }
     pushToast(res.text || `Completed ${action}`, undefined, 'success')
     await loadDetail(activeTab, true, { resetBackoff: true })
@@ -923,6 +924,7 @@ export function App() {
       if (detailTabRef.current === 'code') void loadDiff(activeTab, true)
     }
     void fetchList(true, { resetBackoff: true, coalesce: true })
+    return true
   }
 
   const loadJobLog = async (jobId: number, mode: 'errors' | 'tail' | 'full', opts?: { silent?: boolean }): Promise<string | undefined> => {

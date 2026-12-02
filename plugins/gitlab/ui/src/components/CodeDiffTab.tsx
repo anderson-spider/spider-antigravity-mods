@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
+import { submitDraft, type RunAction } from '../lib/actions.ts'
 import { buildSplitPairs, parseUnifiedDiff, tokenizeCode, type DiffLine } from '../lib/diff.ts'
 import { buildDiffFileTree, filterDiffFiles, splitFilePath, type DiffTreeNode } from '../lib/fileTree.ts'
 import { canFixDiscussion, type HandoffMode } from '../lib/handoff.ts'
@@ -98,7 +99,7 @@ export function CodeDiffTab({
   onSetFileViewed: (path: string, viewed: boolean) => void
   onCopyText?: (text: string, label: string) => void
   onOpenLink: (url: string) => void
-  onRunAction: (action: string, extra?: Record<string, unknown>) => Promise<void>
+  onRunAction: RunAction
   onFixDiscussion: (discussion: DiscussionItem) => Promise<void>
   onAddDiscussionToChat: (discussion: DiscussionItem) => Promise<void>
   onAddLineToChat: (input: { path: string; line?: number; oldLine?: number; snippet: string; note?: string }) => Promise<void>
@@ -212,35 +213,47 @@ export function CodeDiffTab({
   const submitLineComment = async (draft: boolean) => {
     const body = commentText.trim()
     if (!body || !composer) return
-    await onRunAction('line_comment', {
-      path: composer.path,
-      ...(composer.line !== undefined ? { line: composer.line } : {}),
-      ...(composer.oldLine !== undefined ? { oldLine: composer.oldLine } : {}),
-      body,
-      draft,
-    })
-    setCommentText('')
-    setComposer(null)
+    await submitDraft(
+      () =>
+        onRunAction('line_comment', {
+          path: composer.path,
+          ...(composer.line !== undefined ? { line: composer.line } : {}),
+          ...(composer.oldLine !== undefined ? { oldLine: composer.oldLine } : {}),
+          body,
+          draft,
+        }),
+      () => {
+        setCommentText('')
+        setComposer(null)
+      },
+    )
   }
 
   const submitReply = async (discussionId: string, draft: boolean) => {
     const body = replyText.trim()
     if (!body) return
-    await onRunAction('reply', { discussionId, body, draft })
-    setReplyText('')
-    setReplyingId(null)
+    await submitDraft(
+      () => onRunAction('reply', { discussionId, body, draft }),
+      () => {
+        setReplyText('')
+        setReplyingId(null)
+      },
+    )
   }
 
   const submitEdit = async () => {
     if (!editingNote) return
     const body = editingNote.body.trim()
     if (!body) return
-    await onRunAction('edit_note', {
-      noteId: editingNote.id,
-      body,
-      draft: editingNote.kind === 'draft',
-    })
-    setEditingNote(null)
+    await submitDraft(
+      () =>
+        onRunAction('edit_note', {
+          noteId: editingNote.id,
+          body,
+          draft: editingNote.kind === 'draft',
+        }),
+      () => setEditingNote(null),
+    )
   }
 
   const mrKey = `${detail.host}:${detail.project}:${detail.iid}`

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import type { RunAction } from '../lib/actions.ts'
 import type { HandoffMode } from '../lib/handoff.ts'
 import { toggleMarkdownCheckbox } from '../lib/markdown.ts'
 import { isPipelineActive, reconcileSummaryPipelineState, shouldAutoLoadExpandedJob } from '../lib/sync.ts'
@@ -40,7 +41,7 @@ export function SummaryTab({
   attachedIds: ReadonlySet<string>
   onCopyText?: (text: string, label: string) => void
   onOpenLink: (url: string) => void
-  onRunAction: (action: string, extra?: Record<string, unknown>) => Promise<void>
+  onRunAction: RunAction
   onLoadJobLog: (jobId: number, mode: 'errors' | 'tail' | 'full') => Promise<string | undefined>
   onFixJob: (job: PipelineJob, cachedErrorLog?: string) => Promise<void>
   onAddJobToChat: (job: PipelineJob, cachedErrorLog?: string) => Promise<void>
