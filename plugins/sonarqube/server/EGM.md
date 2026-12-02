@@ -88,8 +88,8 @@ copy, so keep the two files in sync by hand.
   - Input helpers: `InputError`, `text`, `required`, `list`, `oneOf`, `integer`, `paging`, `scope`, `projectKey`,
     `json`, `isObject`, `arrayOf`, and `PAGE_SIZE_MAX` [input.ts:InputError] [input.ts:arrayOf]
     [input.ts:PAGE_SIZE_MAX]. Issue helpers: `issueOf`, `htmlText` [issues.ts:htmlText].
-  - Compile-time schema helpers: `allOf` (an identity at runtime) and `SchemaFor` [schema.ts:allOf]
-    [schema.ts:SchemaFor].
+  - Compile-time schema helpers: `allOf` (an identity at runtime), `AllOf` (the branded `enum` type it returns) and
+    `SchemaFor` [schema.ts:allOf] [schema.ts:AllOf] [schema.ts:SchemaFor].
 
 ## Invariants
 

@@ -108,6 +108,14 @@ describe('check-egm.mjs', () => {
     assert.equal(ok.status, 0, ok.stderr);
     assert.match(ok.stdout, /EGM contract check passed \(2 contracts, 3 citations\)/);
 
+    const inline = spawnSync(process.execPath, [SCRIPT, `--root=${root}`], { encoding: 'utf8' });
+    assert.equal(inline.status, 0, inline.stderr);
+    assert.match(inline.stdout, /EGM contract check passed \(2 contracts, 3 citations\)/);
+
+    const unknown = spawnSync(process.execPath, [SCRIPT, '--rooot', root], { encoding: 'utf8' });
+    assert.equal(unknown.status, 1);
+    assert.match(unknown.stderr, /Unknown argument: --rooot/);
+
     writeFile(join(root, 'pkg/EGM.md'), '# pkg\n\n[x](./missing/EGM.md)\n');
     const bad = spawnSync(process.execPath, [SCRIPT, '--root', root], { encoding: 'utf8' });
     assert.equal(bad.status, 1);

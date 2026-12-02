@@ -28,7 +28,7 @@ Every other component receives data and callbacks (`onRunAction`, `onOpenLink`, 
 | `gitlab_ui_action` | `{ host, project, iid, action, ...extra }` | [App.tsx:runAction] [App.tsx:handleCheckoutWorktree] [App.tsx:handleRemoveWorktree] |
 
 - `gitlab_ui_action` action strings, grouped by the component that sends them (children send theirs through the `onRunAction` prop, typed `RunAction`, which resolves `true` when the write succeeded and `false` otherwise) [../lib/actions.ts:RunAction]:
-  - App: `approve`, `unapprove`, `toggle_draft`, `rebase`, `close`, `reopen`, `merge` (with `sha` pinned to the loaded head SHA), `checkout_worktree`, `remove_worktree` [App.tsx:runAction].
+  - App: `approve`, `unapprove`, `toggle_draft`, `rebase`, `close`, `reopen`, `merge` (with `sha` pinned to the loaded head SHA) through `runAction`, plus `checkout_worktree` and `remove_worktree`, which call `callTool` directly [App.tsx:runAction] [App.tsx:handleCheckoutWorktree] [App.tsx:handleRemoveWorktree].
   - SummaryTab: `update_description`, `retry_pipeline`, `cancel_pipeline`, `run_pipeline`, `retry_job`, `play_job`, `cancel_job` [SummaryTab.tsx:SummaryTab].
   - DiscussionsTab: `comment`, `reply`, `edit_note`, `resolve`, `unresolve`, `publish_draft`, `publish_all_drafts` [DiscussionsTab.tsx:submitComment] [DiscussionsTab.tsx:submitReply] [DiscussionsTab.tsx:submitEdit] [DiscussionsTab.tsx:renderDiscussionActionButtons].
   - CodeDiffTab: `line_comment` (`{ path, line?, oldLine?, body, draft }`), `reply`, `edit_note`, `resolve`, `unresolve`, `publish_draft` [CodeDiffTab.tsx:submitLineComment] [CodeDiffTab.tsx:submitReply] [CodeDiffTab.tsx:submitEdit] [CodeDiffTab.tsx:renderInlineRows].

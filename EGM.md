@@ -8,14 +8,15 @@ Each plugin is a separate deployable unit. Antigravity installs the plugin direc
 
 At build and release time the flow is:
 
-1. `.github/workflows/ci.yml` runs on pull requests and on pushes to `main`, with `contents: read` permissions only. It runs `pnpm check`, then packages every plugin and builds a throwaway catalog and site in `/tmp`. It publishes nothing.
-2. `.github/workflows/release.yml` has two triggers:
+1. `.github/workflows/ci.yml` runs on pull requests and on pushes to `main`, with `contents: read` permissions only. It runs `pnpm check`, then packages every plugin, verifies each `.sha256` with `sha256sum -c`, and builds a throwaway catalog and site in `/tmp`. It publishes nothing.
+2. `.github/workflows/egm.yml` runs on pull requests and on pushes to `main`, with `contents: read` permissions only. It runs `node scripts/check-egm.mjs` without `pnpm install` and publishes nothing.
+3. `.github/workflows/release.yml` has two triggers:
    - A tag push matching `*-v[0-9]*`. Any plugin directory can be released without a workflow edit; the `release` job rejects a tag whose plugin or version does not match.
    - A `workflow_dispatch` with the inputs `plugin` and `rebuild_pages_only`.
-3. The `release` job checks that a pushed tag matches `<plugin>-v<semver>` and that its version equals `plugins/<plugin>/plugin.json` `version`. It then runs `pnpm check:versions` and the plugin's `test` and `typecheck`. If the plugin defines `build:ui`, it runs `pnpm --filter <name> build:ui`. Next it runs `scripts/package-plugin.mjs`, attests build provenance, and creates or updates the GitHub Release with the zip and its `.sha256`. This job is skipped when `rebuild_pages_only` is true.
-4. The `build-pages` job runs after `release` succeeds or is skipped. It rebuilds `marketplace.json`, `updates.json` and the static site with `scripts/build-catalog.mjs --input` and `scripts/build-site.mjs`, using the `site/` assets. The `deploy-pages` job then publishes them to GitHub Pages.
+4. The `release` job checks that a pushed tag matches `<plugin>-v<semver>` and that its version equals `plugins/<plugin>/plugin.json` `version`. It then runs `pnpm check:versions` and the plugin's `test` and `typecheck`. If the plugin defines `build:ui`, it runs `pnpm --filter <name> build:ui`. Next it runs `scripts/package-plugin.mjs`, attests build provenance, and creates or updates the GitHub Release with the zip and its `.sha256`. This job is skipped when `rebuild_pages_only` is true.
+5. The `build-pages` job runs after `release` succeeds or is skipped. It checks out the default branch on a tag push (otherwise the triggering ref) and runs `scripts/release-workflow.mjs collect-releases` to list the newest published release of every plugin. It then rebuilds `marketplace.json`, `updates.json` and the static site with `scripts/build-catalog.mjs --input` and `scripts/build-site.mjs`, using the `site/` assets. The `deploy-pages` job then publishes them to GitHub Pages.
 
-`release.yml` has no inline logic. Its steps call `scripts/release-workflow.mjs`, which shares the tag parsing, semver comparison, `.sha256` parsing and CHANGELOG splitting in `scripts/release-utils.mjs` with `scripts/build-catalog.mjs`. The GitHub Release body is the raw Markdown section of exactly the released version. The `updates.json` `releaseNotes` are that section as plain text, at most 1000 chars, from `scripts/build-catalog.mjs:extractReleaseNotes`.
+`release.yml` has no inline Node code. Its only shell logic is the publish step's `gh release` branch: it uploads to and edits an existing Release, or creates one with `--target "$GITHUB_SHA"` on a dispatch and `--verify-tag` on a tag push. Its other steps call `scripts/release-workflow.mjs`, which takes tag parsing, semver comparison, `.sha256` parsing and CHANGELOG splitting from `scripts/release-utils.mjs`; `scripts/build-catalog.mjs` shares the last three. The GitHub Release body is the raw Markdown section of exactly the released version. The `updates.json` `releaseNotes` are that section as plain text, at most 1000 chars, from `scripts/build-catalog.mjs:extractReleaseNotes`; unlike the Release body, it falls back to the top CHANGELOG section when no heading matches the version.
 
 The root `package.json` has dev dependencies only (`typescript`, `@types/node`). It sets `engines.node` to `>=22.18.0`, the first version that runs plugin TypeScript natively through type stripping. `.nvmrc` pins Node `24` for development.
 
@@ -33,6 +34,9 @@ The root `package.json` has dev dependencies only (`typescript`, `@types/node`).
   - `package-plugin.mjs` builds deterministic release zips and their `.sha256`.
   - `build-catalog.mjs` writes `marketplace.json` and `updates.json`.
   - `build-site.mjs` renders the static catalog `index.html`.
+  - `check-egm.mjs` validates the `EGM.md` contracts (titles, fences, relative links, `[file:symbol]` citations).
+  - `release-workflow.mjs` runs the `release.yml` steps (`resolve-target`, `package-outputs`, `release-notes`, `collect-releases`).
+  - `release-utils.mjs` holds the tag, semver, `.sha256` and CHANGELOG helpers shared by `release-workflow.mjs` and `build-catalog.mjs`.
 
   Tests live in `scripts/tests/`.
 - site: [./site/EGM.md](./site/EGM.md) - Static browser assets for the GitHub Pages catalog: `app.js` (theme toggle, copy buttons, tabs and screenshot lightbox), `styles.css` and `favicon.svg`. `scripts/build-site.mjs` copies them into the output folder.
@@ -82,4 +86,5 @@ The root `package.json` has dev dependencies only (`typescript`, `@types/node`).
 - Other root scripts:
   - `pnpm build:site` runs `node scripts/build-site.mjs --local --out-dir _site`, a local preview of the catalog site.
   - `pnpm validate` runs `pnpm -r --if-present validate`.
+  - `pnpm check:egm` runs `node scripts/check-egm.mjs`, which validates every `EGM.md` contract. It is not part of `pnpm check`; CI runs it through `egm.yml`.
 - Packaging dry run: `node scripts/package-plugin.mjs <name> --out-dir /tmp/pkg-check --json`, then `node scripts/build-catalog.mjs --artifacts-dir /tmp/pkg-check --out-dir /tmp/catalog-check`.

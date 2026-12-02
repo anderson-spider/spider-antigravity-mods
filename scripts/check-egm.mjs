@@ -141,11 +141,12 @@ function parseArgs(argv) {
     const arg = argv[i];
     if (arg === '--help' || arg === '-h') {
       args.help = true;
-    } else if (arg === '--root') {
-      const value = argv[i + 1];
+    } else if (arg === '--root' || arg.startsWith('--root=')) {
+      const inline = arg !== '--root';
+      const value = inline ? arg.slice('--root='.length) : argv[i + 1];
       if (!value) throw new Error('--root requires a directory');
       args.rootDir = resolve(value);
-      i += 1;
+      if (!inline) i += 1;
     } else {
       throw new Error(`Unknown argument: ${arg}`);
     }
@@ -166,7 +167,7 @@ if (isMainModule()) {
   try {
     const { help, rootDir } = parseArgs(process.argv.slice(2));
     if (help) {
-      console.log('Usage: node scripts/check-egm.mjs [--root <dir>]');
+      console.log('Usage: node scripts/check-egm.mjs [--root <dir> | --root=<dir>]');
       process.exit(0);
     }
     const result = checkEgmContracts({ rootDir });

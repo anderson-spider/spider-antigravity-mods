@@ -182,18 +182,29 @@ function writeOutputs(values) {
   }
 }
 
-function parseOptions(argv) {
+/** The options each command accepts, besides the common `--root`. */
+const COMMAND_OPTIONS = {
+  'resolve-target': [],
+  'package-outputs': ['meta'],
+  'release-notes': ['plugin', 'version', 'tag', 'sha256', 'out'],
+  'collect-releases': ['out', 'hash-dir'],
+};
+
+function parseOptions(command, argv) {
+  const allowed = new Set([...COMMAND_OPTIONS[command], 'root']);
   const opts = {};
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     if (!arg.startsWith('--')) throw new Error(`Unknown argument: ${arg}`);
     const eq = arg.indexOf('=');
+    const name = eq === -1 ? arg.slice(2) : arg.slice(2, eq);
+    if (!allowed.has(name)) throw new Error(`Unknown option --${name} for ${command}`);
     if (eq !== -1) {
-      opts[arg.slice(2, eq)] = arg.slice(eq + 1);
+      opts[name] = arg.slice(eq + 1);
     } else {
       const value = argv[i + 1];
       if (value === undefined || value.startsWith('--')) throw new Error(`Missing value for ${arg}`);
-      opts[arg.slice(2)] = value;
+      opts[name] = value;
       i += 1;
     }
   }
@@ -221,7 +232,10 @@ export function runCli(argv, env = process.env) {
     console.log(USAGE);
     return;
   }
-  const opts = parseOptions(rest);
+  if (!Object.hasOwn(COMMAND_OPTIONS, command)) {
+    throw new Error(`Unknown command "${command}"\n\n${USAGE}`);
+  }
+  const opts = parseOptions(command, rest);
   const rootDir = resolve(opts.root ?? DEFAULT_ROOT);
 
   if (command === 'resolve-target') {
@@ -263,8 +277,6 @@ export function runCli(argv, env = process.env) {
     });
     writeFileSync(out, `${JSON.stringify(entries, null, 2)}\n`, 'utf8');
     console.log(`Collected ${entries.length} released plugin(s).`);
-  } else {
-    throw new Error(`Unknown command "${command}"\n\n${USAGE}`);
   }
 }
 
