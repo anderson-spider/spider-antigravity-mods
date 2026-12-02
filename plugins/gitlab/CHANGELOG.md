@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.8.2 - 2026-12-02
+
+- Correct the stale header and JSDoc in `server/schema.ts`: they pointed to files that do not exist in this repository (`register.tsx`, `hooks/schema.ts`, `scripts/plugin-template/hooks/schema.ts.tmpl`, `scripts/check-consistency.mjs`, `types/index.d.ts`) and to a `McpToolInputs` type that is really `ToolInputs` in `server/inputs.ts`. Comment-only change; the compiled behavior is unchanged.
+
 ## 0.8.1 - 2026-12-02
 
 - Keep the typed text when a GitLab write fails: `runAction` in `App.tsx` now resolves `true`/`false`, and the comment, reply, and edit composers in `DiscussionsTab` and the line-comment, reply, and edit composers in `CodeDiffTab` clear only after a successful write (via the new `submitDraft` helper in `ui/src/lib/actions.ts`, covered in `tests/ui-logic.test.ts`). The failure toast is unchanged.
