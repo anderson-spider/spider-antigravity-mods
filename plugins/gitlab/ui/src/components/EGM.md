@@ -27,7 +27,7 @@ Every other component receives data and callbacks (`onRunAction`, `onOpenLink`, 
 | `gitlab_ui_state` | `save_preferences`, `set_file_viewed`, `add_repo`, `remove_repo`, `save_view`, `delete_view` | [App.tsx:persistPrefs] [App.tsx:handleSetFileViewed] [App.tsx:handleAddRepo] [App.tsx:handleRemoveRepo] [App.tsx:App] |
 | `gitlab_ui_action` | `{ host, project, iid, action, ...extra }` | [App.tsx:runAction] [App.tsx:handleCheckoutWorktree] [App.tsx:handleRemoveWorktree] |
 
-- `gitlab_ui_action` action strings, grouped by the component that sends them (children send theirs through the `onRunAction` prop):
+- `gitlab_ui_action` action strings, grouped by the component that sends them (children send theirs through the `onRunAction` prop, typed `RunAction`, which resolves `true` when the write succeeded and `false` otherwise) [../lib/actions.ts:RunAction]:
   - App: `approve`, `unapprove`, `toggle_draft`, `rebase`, `close`, `reopen`, `merge` (with `sha` pinned to the loaded head SHA), `checkout_worktree`, `remove_worktree` [App.tsx:runAction].
   - SummaryTab: `update_description`, `retry_pipeline`, `cancel_pipeline`, `run_pipeline`, `retry_job`, `play_job`, `cancel_job` [SummaryTab.tsx:SummaryTab].
   - DiscussionsTab: `comment`, `reply`, `edit_note`, `resolve`, `unresolve`, `publish_draft`, `publish_all_drafts` [DiscussionsTab.tsx:submitComment] [DiscussionsTab.tsx:submitReply] [DiscussionsTab.tsx:submitEdit] [DiscussionsTab.tsx:renderDiscussionActionButtons].
@@ -65,7 +65,7 @@ Every other component receives data and callbacks (`onRunAction`, `onOpenLink`, 
 - Toasts: at most 4 are shown, and each closes after 3,500 ms [App.tsx:pushToast].
 - Dragging clamps the list width to 22-60%, and the width is saved only on mouseup. The stored `listWidthPct` is applied at bootstrap as is; the server clamps it to 22-70 [App.tsx:startResize] [App.tsx:App].
 - A viewed-file mark counts only if its stored SHA equals the current head SHA [App.tsx:activeViewedPaths].
-- Comment, reply, and edit forms need a non-empty trimmed body and `!busy`. They clear after `onRunAction` resolves. `runAction` resolves after a failure toast as well, so the comment, reply, edit, and line-comment forms also clear when the write failed [DiscussionsTab.tsx:submitComment] [CodeDiffTab.tsx:submitLineComment] [CodeDiffTab.tsx:submitReply] [App.tsx:runAction].
+- Comment, reply, and edit forms need a non-empty trimmed body and `!busy`. `runAction` resolves `false` after a failure toast (or with no bridge or active tab) and `true` only after a successful write and detail reload. The comment, reply, edit, and line-comment forms submit through `submitDraft` and clear only on `true`, so a failed write keeps the typed text for a retry [DiscussionsTab.tsx:submitComment] [DiscussionsTab.tsx:submitEdit] [CodeDiffTab.tsx:submitLineComment] [CodeDiffTab.tsx:submitReply] [App.tsx:runAction] [../lib/actions.ts:submitDraft].
 - A published note can be edited only by its author, compared with `currentUser` case-insensitively [DiscussionsTab.tsx:canEditAuthor] [CodeDiffTab.tsx:canEditAuthor].
 - No raw HTML is rendered: there is no `dangerouslySetInnerHTML`. Link clicks call `preventDefault` and go to `onOpenLink` [MarkdownView.tsx:MarkdownView].
 - Task checkboxes are disabled when no `onToggleCheckbox` is given. SummaryTab sends `update_description` on every toggle and does not check busy or state first [MarkdownView.tsx:MarkdownView] [SummaryTab.tsx:SummaryTab].
