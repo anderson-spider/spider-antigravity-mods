@@ -21,7 +21,7 @@ Bilingual (`en-US` / `pt-BR`) message dictionaries and the translation runtime. 
 - `[index.js:setHostLocaleHint]` The host hint changes the locale only while `language === 'auto'`. An explicit language is never overridden.
 - `[index.js:normalizeHostLocaleHint]` A blank hint clears it. A hint starting with `pt` maps to `pt-BR`. Anything else maps to `en-US`.
 - `[index.js:detectHostSystemLocale]` Precedence: the host hint, then `navigator.language`, then `en-US`.
-- `[en-US.js:I18N_MESSAGES_EN_US]` / `[pt-BR.js:I18N_MESSAGES_PT_BR]` Both dictionaries must keep the same key set. Currently both have 645 keys in the same order. A key that is missing in `pt-BR` silently falls back to English.
+- `[en-US.js:I18N_MESSAGES_EN_US]` / `[pt-BR.js:I18N_MESSAGES_PT_BR]` Both dictionaries must keep the same key set. Currently both have 644 keys in the same order. A key that is missing in `pt-BR` silently falls back to English.
 
 ## Side Effects
 

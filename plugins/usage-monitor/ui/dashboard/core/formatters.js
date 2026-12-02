@@ -3,7 +3,7 @@
  * USD estimates, countdown timers, and custom datetime displays.
  */
 
-import { isEnglishLocale, isPortugueseLocale, t } from '../i18n/index.js';
+import { isPortugueseLocale, t } from '../i18n/index.js';
 import {
   normalizeModelDisplayMode,
   normalizeOrchestratorIdMode,

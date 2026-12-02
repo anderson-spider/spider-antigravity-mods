@@ -97,6 +97,17 @@ export function formatCompactCapsuleTtft(ttftSec) {
 }
 
 /**
+ * True when `value` is present and numeric. A missing quota window or an unpriced cost arrives as `null`,
+ * and `Number(null)` is 0, so `Number.isFinite(Number(value))` alone would read it as a real 0.
+ *
+ * @param {unknown} value
+ * @returns {boolean}
+ */
+export function isPresentNumber(value) {
+  return value != null && Number.isFinite(Number(value));
+}
+
+/**
  * 解析胶囊指定配额槽位（`quota_auto` / `gemini_5h` / `gemini_weekly` / `claude_5h` / `claude_weekly`）的整数剩余百分比。
  *
  * @param {object|null|undefined} quotas
@@ -111,19 +122,19 @@ export function resolveCapsuleQuotaSlotPct(quotas, slotKey) {
 
   if (slotKey === 'quota_auto') {
     const candidates = [];
-    if (activePool && Number.isFinite(Number(activePool.remainingPct))) {
+    if (activePool && isPresentNumber(activePool.remainingPct)) {
       candidates.push(Number(activePool.remainingPct));
     }
-    if (activePool && Number.isFinite(Number(activePool.weeklyRemainingPct))) {
+    if (activePool && isPresentNumber(activePool.weeklyRemainingPct)) {
       candidates.push(Number(activePool.weeklyRemainingPct));
     }
-    if (!candidates.length && weekly && Number.isFinite(Number(weekly.remainingPct))) {
+    if (!candidates.length && weekly && isPresentNumber(weekly.remainingPct)) {
       candidates.push(Number(weekly.remainingPct));
     }
     if (!candidates.length && pools.length > 0) {
       for (const p of pools) {
-        if (p && Number.isFinite(Number(p.remainingPct))) candidates.push(Number(p.remainingPct));
-        if (p && Number.isFinite(Number(p.weeklyRemainingPct))) {
+        if (p && isPresentNumber(p.remainingPct)) candidates.push(Number(p.remainingPct));
+        if (p && isPresentNumber(p.weeklyRemainingPct)) {
           candidates.push(Number(p.weeklyRemainingPct));
         }
       }

@@ -1,8 +1,8 @@
 /**
  * @fileoverview Realistic Simulated Telemetry Builder (`structurePreviewMock.js`)
  * for `SettingsStructureTab` real-UI live previews.
- * Exercises all 13 capsule metrics, 8 overview metrics, 10 context channels + subagents,
- * multi-pool quotas, live running task + subagent, and 12 step table columns.
+ * Exercises all 13 capsule metrics, 9 overview metrics, 10 context channels + subagents,
+ * multi-pool quotas, live running task + subagent, and 14 step table columns.
  */
 
 import { t } from '../../i18n/index.js';

@@ -40,18 +40,20 @@ The components report changes only through prop callbacks. They do not call stor
 - `[EditableSlotList.js:startPointerDrag]` A drag never starts with 1 item or fewer, or with a non-primary mouse button.
 - `[EditableSlotList.js:onPointerMove]` Drag reordering starts after 4 px of vertical movement and calls `onPreview` only when the target row index changes.
 - `[EditableSlotList.js:onPointerUp]` Calls `onPreview` and then `onChange` only if the list actually changed (`areSlotListsEqual`).
-- `[EditableSlotList.js:teardownActiveDrag]` On `pointercancel` or `Escape`, the original order is restored and only `onPreview` is called.
+- `[EditableSlotList.js:teardownActiveDrag]` On `pointercancel` or `Escape`, the original order is restored. `onPreview` is called only if the drag had moved and the order changed; `onChange` is never called.
 - `[EditableSlotList.js:setProps]` `next.items` is ignored while a drag is active.
 - `[ThemeColorPicker.js:normalizeClientThemeAccent]` Every incoming key is normalized through `../../core/appearance.js`. `[ThemeColorPicker.js:selectAccent]` calls `onUpdateModelValue` only on a real change. `setValue` updates the picker without calling it.
 - `[ThemeColorPicker.js:swatchPresets]` The swatches are `THEME_ACCENT_PRESETS` without `host`. The `host` option is rendered as a separate button.
 - `[structurePreviewMock.js:mergedSettings]` `draftOverrides` are spread last, so they override `baseSettings`.
+- `[EditableSlotList.js:setProps]` None of these components returns `onPropsChange`, so the instance-level `setProps`/`setValue` from `defineComponent` only mutate `props`. Replaced callbacks (`onChange`, `onPreview`, `onToggle`, `onReset`, `onUpdateModelValue`) take effect because they are read at call time, but value props (`items`, `options`, `modelValue`, `title`, `badgeText`) are read once at setup. Update those through the refs setters (`refs.setProps`, `refs.setValue`, `refs.setTitle`, `refs.setBadge`).
+- `[CollapsibleSection.js:resetBtn]` The reset button starts disabled unless `resetDisabled === false`. `[CollapsibleSection.js:onToggle]` fires only on trigger clicks, after the state flips; `setExpanded` never calls it.
 
 ## Side Effects
 
 - `[CollapsibleSection.js:statusTimer]` Starts a `setTimeout` that clears the status text. It is cleared on cleanup.
 - `[EditableSlotList.js:docTarget]` A drag adds `pointermove`, `pointerup`, `pointercancel` and `keydown` listeners on `document`. `[EditableSlotList.js:cleanupListeners]` removes them when the drag ends and on cleanup.
 - `[EditableSlotList.js:onCleanup]` Destroys every pooled `CustomSelect` instance.
-- `[structurePreviewMock.js:anchorMinMs]` Reads `Date.now()`, so the mock output depends on the clock. There is no storage, network access or module-level state.
+- `[structurePreviewMock.js:anchorMinMs]` Reads `Date.now()` and the active locale (through `t`), so the mock output depends on the clock and the language. There is no storage, network access or module-level state.
 - `[ThemeColorPicker.js:ThemeColorPicker]` None beyond the `onUpdateModelValue` callback.
 
 ## Verification
