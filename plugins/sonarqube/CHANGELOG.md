@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.1 - 2026-12-02
+
+- Correct the stale header and JSDoc in `server/schema.ts`: they pointed to files that do not exist in this repository (`register.tsx`, `hooks/schema.ts`, `scripts/plugin-template/hooks/schema.ts.tmpl`, `scripts/check-consistency.mjs`, `types/index.d.ts`) and to a `McpToolInputs` type that is really `ToolInputs` in `server/inputs.ts`. Comment-only change; the compiled behavior is unchanged.
+
 ## 0.1.0 - 2026-12-01
 
 - Initial standalone Antigravity release of the SonarQube plugin (`sonarqube_sonarqube` MCP server and `sonarqube` skill).

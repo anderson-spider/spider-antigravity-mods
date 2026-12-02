@@ -22,9 +22,8 @@ The code is split into these layers:
   holds only types. `schema.ts` also exports one runtime value, `allOf`, which `tools.ts` calls at module load to build
   the schema `enum` arrays.
 
-`schema.ts` is byte-identical to `plugins/gitlab/server/schema.ts`. Its header comment mentions
-`scripts/plugin-template/hooks/schema.ts.tmpl` and `scripts/check-consistency.mjs`, but neither file exists in this
-repository. Nothing enforces the copy, so keep the two files in sync by hand.
+`schema.ts` is byte-identical to `plugins/gitlab/server/schema.ts`, as its header comment says. Nothing enforces the
+copy, so keep the two files in sync by hand.
 
 ## Interface
 

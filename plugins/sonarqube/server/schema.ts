@@ -1,6 +1,6 @@
-// Types plus `allOf`, a value-level identity: register.tsx may import this file without hiding a `$` call from the engine.
-// Every plugin's hooks/schema.ts is a byte-for-byte copy of scripts/plugin-template/hooks/schema.ts.tmpl
-// (scripts/check-consistency.mjs fails on a divergent copy).
+// Compile-time JSON Schema helpers that tie each tool `inputSchema` in tools.ts to its `ToolInputs` entry in inputs.ts.
+// `allOf` is the only runtime value: an identity that returns its arguments as the schema `enum` array.
+// plugins/gitlab/server/schema.ts and plugins/sonarqube/server/schema.ts are identical copies: change both together.
 
 /** Every ordering of the union `U`, so a tuple of this type lists each member exactly once. Factorial: used for `required` only, meant for up to ~6 required keys. */
 type Permutations<U, A = U> = [U] extends [never] ? [] : A extends unknown ? [A, ...Permutations<Exclude<U, A>>] : never
@@ -16,7 +16,7 @@ export type AllOf<V extends string> = readonly V[] & { readonly [ALL_OF]: (value
 type HasDuplicate<A extends readonly unknown[]> = A extends readonly [infer H, ...infer R] ? (H extends R[number] ? true : HasDuplicate<R>) : false
 
 /**
- * The JSON Schema of one property, tied to the type `V` of the same property in `McpToolInputs`. A union of string
+ * The JSON Schema of one property, tied to the type `V` of the same property in `ToolInputs`. A union of string
  * literals needs an `enum` built with `allOf`; a number may be `number` or `integer`; `string | number` is
  * `['string', 'number']` or `['string', 'integer']`; a number or boolean literal and an object fail closed.
  */
@@ -43,7 +43,7 @@ type PropertySchema<V> = { description?: string } & (unknown extends V
             : never)
 
 /**
- * Ties a tool's `inputSchema` to its `McpToolInputs` entry in types/index.d.ts: `satisfies SchemaFor<McpToolInputs[...]>`
+ * Ties a tool's `inputSchema` to its `ToolInputs` entry in inputs.ts: `satisfies SchemaFor<ToolInputs[...]>`
  * fails tsc when the schema has a property the type lacks or omits one, when `required` is not exactly the type's
  * required keys (any order; it may be omitted or `[]` when the type has none), when a property's `type` or `items`
  * disagrees, or when a literal union's `enum` is not the `allOf` of exactly its members. A property type the helper
