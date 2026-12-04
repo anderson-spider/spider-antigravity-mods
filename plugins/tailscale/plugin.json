@@ -1,0 +1,29 @@
+{
+  "$schema": "https://antigravity.google/schemas/v1/plugin.json",
+  "name": "tailscale",
+  "displayName": "Tailscale",
+  "version": "0.1.0",
+  "description": "Query and manage your tailnet through the Tailscale API v2 (devices, subnet routes, exit nodes, ACLs/grants in HuJSON, MagicDNS, auth keys, and webhooks) with API key or OAuth trust credential support.",
+  "logo": "assets/logo.svg",
+  "author": {
+    "name": "anderson-spider",
+    "url": "https://github.com/anderson-spider"
+  },
+  "homepage": "https://github.com/anderson-spider/spider-antigravity-mods/tree/main/plugins/tailscale",
+  "repository": "https://github.com/anderson-spider/spider-antigravity-mods",
+  "license": "MIT",
+  "keywords": [
+    "tailscale",
+    "tailnet",
+    "vpn",
+    "wireguard",
+    "acl",
+    "dns",
+    "mcp"
+  ],
+  "suggestedPrompts": [
+    "List devices in my tailnet with their hostname, OS, Tailscale IPs, tags, and online status",
+    "Inspect my tailnet ACL policy and MagicDNS configuration",
+    "Check which devices have pending subnet routes or expiring keys"
+  ]
+}

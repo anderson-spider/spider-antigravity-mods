@@ -658,7 +658,7 @@ describe('build-site.mjs', () => {
       siteDir: join(REPO_ROOT, 'site'),
       local: true,
     });
-    assert.equal(localRes.pluginsCount, 4);
+    assert.equal(localRes.pluginsCount, 5);
     assert.ok(existsSync(join(outLocal, 'marketplace.json')));
     assert.ok(existsSync(join(outLocal, 'updates.json')));
     const localHtml = readFileSync(localRes.indexPath, 'utf8');

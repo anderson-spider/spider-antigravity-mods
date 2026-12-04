@@ -266,7 +266,7 @@ Every CLI exits 0 on success and on `--help`, and exits 1 on any thrown error. `
 - **Site assets.** `styles.css`, `app.js` and `favicon.svg` must exist in `--site-dir` (default `<root>/site`), or the
   build throws `Missing site asset`. No other `site/` file is copied [build-site.mjs:buildSite].
 - **Plugin order.** The page orders plugins by `SHOWCASE_ORDER` (`usage-monitor`, `gitlab`, `claude-agent`,
-  `sonarqube`), then by name. `CURATED_EDITORIAL` overrides copy for those four plugins
+  `sonarqube`, `tailscale`), then by name. `CURATED_EDITORIAL` overrides copy for those five plugins
   [build-site.mjs:sortPluginsForShowcase] [build-site.mjs:enrichPlugin].
 - **Escaping.** Every interpolated value, including the `data-gallery` JSON, passes through `escapeHtml`. URL schemes
   are not checked [build-site.mjs:escapeHtml] [build-site.mjs:renderShotFigure].

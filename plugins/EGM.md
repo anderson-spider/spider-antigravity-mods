@@ -19,7 +19,7 @@ Release tags named `<name>-v<X.Y.Z>` package one plugin through `scripts/package
 
 The `EGM.md` contracts are for the repository only and are not shipped.
 
-All four MCP servers speak JSON-RPC 2.0 over stdio. Their `initialize` echoes the client's requested `protocolVersion` string and falls back to `2025-06-18`.
+All five MCP servers speak JSON-RPC 2.0 over stdio. Their `initialize` echoes the client's requested `protocolVersion` string and falls back to `2025-06-18`.
 
 ## Subdirectories & Boundaries
 
@@ -35,6 +35,10 @@ All four MCP servers speak JSON-RPC 2.0 over stdio. Their `initialize` echoes th
 - sonarqube: [./sonarqube/EGM.md](./sonarqube/EGM.md) - Read-only SonarQube 9.x diagnostics: 8 GET-only Web API tools.
   - Prod and `STAGE_` credential pairs are never mixed.
   - Only `https:` URLs are accepted, and tokens are masked.
+  - No UI and no persisted state.
+- tailscale: [./tailscale/EGM.md](./tailscale/EGM.md) - Tailscale API v2 management: `tailscale_get` and `tailscale_write`.
+  - Accepts `tskey-api-...` or `clientId:tskey-client-...` (OAuth token exchange with in-memory caching and 401 retry) in `TAILSCALE_API_KEY`.
+  - Strips secret fields on reads, masks configured secrets across all outputs, blocks whole-tailnet deletion, and enforces `redirect: 'manual'`.
   - No UI and no persisted state.
 - usage-monitor: [./usage-monitor/EGM.md](./usage-monitor/EGM.md) - Offline token usage, speed, TTFT, context, quota and Session Health monitor.
   - Its `LICENSE` and the root `README.md` give the license as GPL v3 only (`GPL-3.0-only`); its `plugin.json` declares `"license": "GPL-3.0"`.
