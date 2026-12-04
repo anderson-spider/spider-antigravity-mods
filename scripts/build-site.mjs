@@ -27,6 +27,7 @@ const SHOWCASE_ORDER = ['usage-monitor', 'gitlab', 'claude-agent', 'sonarqube', 
 
 const CURATED_EDITORIAL = {
   'usage-monitor': {
+    kind: 'ui',
     headline: 'Local telemetry and session health',
     summary:
       'Track token throughput, first-token latency, context breakdown, quota pace, and prompt cache diagnostics offline inside Antigravity.',
@@ -53,6 +54,7 @@ const CURATED_EDITORIAL = {
     },
   },
   gitlab: {
+    kind: 'ui',
     headline: 'Merge request review in your editor',
     summary:
       'Review diffs, fix individual comments or failing CI jobs in one click, manage inline replies and drafts, and check out isolated worktrees across gitlab.com and self-hosted GitLab.',
@@ -75,6 +77,7 @@ const CURATED_EDITORIAL = {
     },
   },
   'claude-agent': {
+    kind: 'ui',
     headline: 'Live Claude Code bridge and monitor',
     summary:
       'Dispatch interactive Claude Code runs over ACP with streaming replies, grouped tool timelines, inline diffs, and permission approvals.',
@@ -90,6 +93,7 @@ const CURATED_EDITORIAL = {
     },
   },
   sonarqube: {
+    kind: 'mcp',
     headline: 'Read-only quality gate diagnostics',
     summary:
       'Inspect SonarQube 9.x quality gates, new-code coverage, open issues, rule guidance, and security hotspots over HTTP GET.',
@@ -115,6 +119,7 @@ const CURATED_EDITORIAL = {
     },
   },
   tailscale: {
+    kind: 'mcp',
     headline: 'Tailnet control plane via API v2',
     summary:
       'Inspect devices, subnet routes, exit nodes, MagicDNS, auth keys, webhooks, and HuJSON ACL policies over Tailscale API v2.',
@@ -142,6 +147,13 @@ function escapeHtml(value) {
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;');
+}
+
+function escapeJsonForScript(value) {
+  return JSON.stringify(value)
+    .replace(/</g, '\\u003c')
+    .replace(/>/g, '\\u003e')
+    .replace(/&/g, '\\u0026');
 }
 
 function sanitizeCopyText(value) {
@@ -359,16 +371,52 @@ function enrichPlugin({ catalogEntry, updateInfo, repo, pluginsDir, outDir }) {
     });
   }
 
+  const keywords = Array.isArray(manifest.keywords)
+    ? manifest.keywords.map((kw) => sanitizeCopyText(kw)).filter(Boolean)
+    : [];
+
+  const suggestedPrompts = Array.isArray(manifest.suggestedPrompts)
+    ? manifest.suggestedPrompts.map((prompt) => sanitizeCopyText(prompt)).filter(Boolean)
+    : [];
+
   const setupNote =
     variableNames.length > 0
       ? `Installs disabled until you enable the plugin and configure ${variableNames.join(' and ')} in Antigravity.`
       : 'Works out of the box with no API variable setup in Antigravity.';
+
+  const headline = editorial?.headline || displayName;
+  const summary = sanitizeCopyText(editorial?.summary || catalogEntry.description || manifest.description || '');
+  const description = sanitizeCopyText(catalogEntry.description || manifest.description || '');
+  const surfacesLabel = editorial?.surfacesLabel || (screenshots.length > 0 ? 'UI panel' : 'Antigravity plugin');
+  const kind = editorial?.kind || (screenshots.length > 0 ? 'ui' : 'mcp');
+  const schematic = editorial?.schematic || null;
+
+  const toolTokens = schematic?.tools
+    ? schematic.tools.flatMap((t) => [t.name, t.purpose])
+    : [];
+
+  const searchText = [
+    name,
+    displayName,
+    headline,
+    summary,
+    description,
+    surfacesLabel,
+    license,
+    ...keywords,
+    ...suggestedPrompts,
+    ...toolTokens,
+  ]
+    .filter(Boolean)
+    .join(' ')
+    .toLowerCase();
 
   return {
     name,
     displayName,
     version,
     license,
+    kind,
     tag: updateInfo?.tag || `${name}-v${version}`,
     releaseUrl: updateInfo?.releaseUrl || catalogEntry.source?.url || homepage,
     downloadUrl: catalogEntry.source?.url || updateInfo?.downloadUrl || homepage,
@@ -376,12 +424,15 @@ function enrichPlugin({ catalogEntry, updateInfo, repo, pluginsDir, outDir }) {
     homepage,
     installCmd,
     logoHref,
-    headline: editorial?.headline || displayName,
-    summary: sanitizeCopyText(editorial?.summary || catalogEntry.description || manifest.description || ''),
-    description: sanitizeCopyText(catalogEntry.description || manifest.description || ''),
-    surfacesLabel: editorial?.surfacesLabel || 'Antigravity plugin',
+    headline,
+    summary,
+    description,
+    surfacesLabel,
+    keywords,
+    suggestedPrompts,
+    searchText,
     highlights: editorial?.highlights || [],
-    schematic: editorial?.schematic || null,
+    schematic,
     setupNote,
     attribution: editorial?.attribution || null,
     releaseNotes: sanitizeCopyText(updateInfo?.releaseNotes || ''),
@@ -389,10 +440,10 @@ function enrichPlugin({ catalogEntry, updateInfo, repo, pluginsDir, outDir }) {
   };
 }
 
-function renderCopyBlock({ codeId, codeText, ariaLabel, isPre = false }) {
+function renderCopyBlock({ codeId, codeText, ariaLabel, isPre = false, isPrompt = false }) {
   const codeMarkup = isPre
     ? `<pre id="${escapeHtml(codeId)}" class="install-code-pre"><code>${escapeHtml(codeText)}</code></pre>`
-    : `<code id="${escapeHtml(codeId)}" class="cmd-code">${escapeHtml(codeText)}</code>`;
+    : `<code id="${escapeHtml(codeId)}" class="${isPrompt ? 'prompt-text' : 'cmd-code'}">${escapeHtml(codeText)}</code>`;
 
   const buttonHtml = `<span class="copy-wrap">
     <button type="button" class="copy-button" command="--copy" commandfor="${escapeHtml(codeId)}" aria-label="${escapeHtml(ariaLabel)}">
@@ -408,13 +459,13 @@ function renderCopyBlock({ codeId, codeText, ariaLabel, isPre = false }) {
   </span>`;
 
   if (isPre) {
-    return `<div class="cmd-block" style="align-items: flex-start; padding: 0.75rem;">
-      <div style="flex: 1; min-inline-size: 0;">${codeMarkup}</div>
+    return `<div class="cmd-block cmd-block-pre">
+      <div class="cmd-pre-scroll">${codeMarkup}</div>
       ${buttonHtml}
     </div>`;
   }
 
-  return `<div class="cmd-block">${codeMarkup}${buttonHtml}</div>`;
+  return `<div class="${isPrompt ? 'cmd-block prompt-block' : 'cmd-block'}">${codeMarkup}${buttonHtml}</div>`;
 }
 
 function renderSchematicPanel(schematic) {
@@ -433,6 +484,49 @@ function renderSchematicPanel(schematic) {
       <span class="schematic-endpoint">${escapeHtml(schematic.endpoint)}</span>
     </div>
     <ul class="schematic-list">${rows}</ul>
+  </div>`;
+}
+
+function renderCardPreview(plugin, isEager) {
+  if (plugin.screenshots.length > 0) {
+    const shot = plugin.screenshots[0];
+    const dimAttrs =
+      shot.width && shot.height ? ` width="${shot.width}" height="${shot.height}"` : '';
+    const loadAttrs = isEager
+      ? ' loading="eager" fetchpriority="high" decoding="async"'
+      : ' loading="lazy" fetchpriority="low" decoding="async"';
+
+    return `<img src="${escapeHtml(shot.src)}" alt="${escapeHtml(shot.alt)}"${dimAttrs}${loadAttrs} />`;
+  }
+
+  if (plugin.schematic) {
+    const visibleTools = plugin.schematic.tools.slice(0, 4);
+    const remaining = plugin.schematic.tools.length - visibleTools.length;
+    const rows = visibleTools
+      .map(
+        (tool) => `<li class="card-schematic-row">
+          <code class="card-schematic-tool">${escapeHtml(tool.name)}</code>
+          <span class="card-schematic-purpose">${escapeHtml(tool.purpose)}</span>
+        </li>`
+      )
+      .join('\n');
+
+    return `<div class="card-schematic">
+      <div class="card-schematic-head">
+        <span class="card-schematic-endpoint">${escapeHtml(plugin.schematic.endpoint)}</span>
+      </div>
+      <ul class="card-schematic-list">
+        ${rows}
+        ${remaining > 0 ? `<li class="card-schematic-more">+${remaining} more MCP tools in inspector</li>` : ''}
+      </ul>
+    </div>`;
+  }
+
+  return `<div class="card-schematic">
+    <div class="card-schematic-head">
+      <span class="card-schematic-endpoint">${escapeHtml(plugin.name)}</span>
+    </div>
+    <p class="card-schematic-fallback">${escapeHtml(plugin.surfacesLabel)}</p>
   </div>`;
 }
 
@@ -471,206 +565,249 @@ function renderShotFigure({ plugin, shot, gallery, galleryIndex, eager = false }
   </figure>`;
 }
 
-function renderHeroWorkbench(plugins) {
+function renderCatalogSection(plugins) {
   if (plugins.length === 0) {
     return `<div class="empty-state">No plugin releases published yet.</div>`;
   }
 
-  const tabs = plugins
-    .map((p, index) => {
-      const selected = index === 0;
-      return `<button
-        type="button"
-        role="tab"
-        class="tab-btn"
-        id="wb-tab-${escapeHtml(p.name)}"
-        aria-selected="${selected ? 'true' : 'false'}"
-        ${selected ? 'focusgroupstart' : ''}
-      >
-        <img src="${escapeHtml(p.logoHref)}" alt="" class="tab-logo" width="20" height="20" />
-        <span>${escapeHtml(p.displayName)}</span>
-        <span class="tab-ver">v${escapeHtml(p.version)}</span>
-      </button>`;
-    })
-    .join('\n');
+  const uiCount = plugins.filter((p) => p.kind === 'ui').length;
+  const mcpCount = plugins.filter((p) => p.kind === 'mcp').length;
+  const hasLead = plugins.length === 1 || (plugins.length >= 3 && plugins.length % 2 === 1);
+  const countNoun = plugins.length === 1 ? 'plugin' : 'plugins';
 
-  const panels = plugins
+  const cardsMarkup = plugins
     .map((p, index) => {
-      const selected = index === 0;
-      const visual =
-        p.screenshots.length > 0
-          ? renderShotFigure({
-              plugin: p,
-              shot: p.screenshots[0],
-              gallery: p.screenshots,
-              galleryIndex: 0,
-              eager: index === 0,
-            })
-          : p.schematic
-            ? renderSchematicPanel(p.schematic)
-            : `<div class="empty-state">${escapeHtml(p.summary)}</div>`;
-
-      return `<div
-        class="tab-panel"
-        role="tabpanel"
-        id="wb-panel-${escapeHtml(p.name)}"
-        aria-labelledby="wb-tab-${escapeHtml(p.name)}"
-        ${selected ? '' : 'hidden="until-found"'}
+      const isLead = index === 0 && hasLead;
+      const isEager = index === 0;
+      return `<article
+        class="plugin-card${isLead ? ' is-lead' : ''}"
+        data-plugin="${escapeHtml(p.name)}"
+        data-kind="${escapeHtml(p.kind)}"
+        data-search="${escapeHtml(p.searchText)}"
       >
-        <div class="tab-panel-inner">
-          <div class="workbench-visual">${visual}</div>
-          <div class="workbench-meta">
-            <h2 class="workbench-name">${escapeHtml(p.headline)}</h2>
-            <p class="workbench-summary">${escapeHtml(p.summary)}</p>
-            <p class="workbench-facts">v${escapeHtml(p.version)} · ${escapeHtml(p.license)} · ${escapeHtml(p.surfacesLabel)}</p>
-            ${renderCopyBlock({
-              codeId: `wb-cmd-${p.name}`,
-              codeText: p.installCmd,
-              ariaLabel: `Copy install command for ${p.displayName}`,
-            })}
-            <a class="workbench-link" href="#plugin-${escapeHtml(p.name)}">Inspect ${escapeHtml(p.displayName)}</a>
+        <div class="card-media">
+          <button
+            type="button"
+            class="card-media-trigger"
+            data-open-plugin="${escapeHtml(p.name)}"
+            aria-label="Inspect ${escapeHtml(p.displayName)} details"
+          >
+            ${renderCardPreview(p, isEager)}
+          </button>
+        </div>
+        <div class="card-body">
+          <div class="card-head-row">
+            <div class="card-id">
+              <img src="${escapeHtml(p.logoHref)}" alt="" class="card-logo" width="32" height="32" loading="lazy" />
+              <h3 class="card-title">${escapeHtml(p.displayName)}</h3>
+            </div>
+            <span class="card-version">v${escapeHtml(p.version)}</span>
+          </div>
+          <p class="card-headline">${escapeHtml(p.headline)}</p>
+          <p class="card-summary">${escapeHtml(p.summary)}</p>
+          <p class="card-meta">${escapeHtml(p.surfacesLabel)} · ${escapeHtml(p.license)}</p>
+          ${renderCopyBlock({
+            codeId: `card-cmd-${p.name}`,
+            codeText: p.installCmd,
+            ariaLabel: `Copy install command for ${p.displayName}`,
+          })}
+          <div class="card-actions">
+            <button type="button" class="card-inspect-link" data-open-plugin="${escapeHtml(p.name)}">Inspect details</button>
+            <a href="${escapeHtml(p.homepage)}">Source</a>
+            <a href="${escapeHtml(p.releaseUrl)}">Release</a>
           </div>
         </div>
-      </div>`;
+      </article>`;
     })
     .join('\n');
 
-  return `<div class="workbench" data-tabs>
-    <div class="tablist-bar">
-      <div class="tablist-scroll" role="tablist" focusgroup="tablist nomemory" aria-label="Featured plugins">
-        ${tabs}
-      </div>
+  return `<div class="catalog-toolbar">
+    <div class="search-field">
+      <svg class="search-icon" aria-hidden="true" viewBox="0 0 20 20" fill="none">
+        <circle cx="9" cy="9" r="5.75" stroke="currentColor" stroke-width="1.6" />
+        <path d="M13.5 13.5L17 17" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
+      </svg>
+      <input
+        id="catalog-search"
+        type="search"
+        class="search-input"
+        placeholder="Search plugins, MCP tools, or prompts (/)..."
+        aria-label="Search plugins"
+        autocomplete="off"
+      />
     </div>
-    <div class="tab-panels" data-tab-panels>
-      ${panels}
-    </div>
+    <fieldset class="segmented-filter">
+      <legend class="visually-hidden">Filter plugins by surface</legend>
+      <input type="radio" id="filter-all" name="plugin-filter" value="all" checked />
+      <label for="filter-all">All (${plugins.length})</label>
+      <input type="radio" id="filter-ui" name="plugin-filter" value="ui" />
+      <label for="filter-ui">UI panels (${uiCount})</label>
+      <input type="radio" id="filter-mcp" name="plugin-filter" value="mcp" />
+      <label for="filter-mcp">MCP tools (${mcpCount})</label>
+    </fieldset>
+    <p id="catalog-count" class="catalog-count" aria-live="polite">Showing ${plugins.length} of ${plugins.length} ${countNoun}</p>
+  </div>
+  <div id="catalog-grid" class="catalog-grid">
+    ${cardsMarkup}
+  </div>
+  <div id="catalog-empty" class="empty-state" hidden>
+    <p>No plugins match the current search or filter.</p>
+    <button type="button" id="catalog-reset" class="primary-cta">Reset filters</button>
   </div>`;
 }
 
-function renderPluginBands(plugins) {
-  if (plugins.length === 0) {
-    return `<div class="empty-state">No plugin releases published yet.</div>`;
-  }
-
-  return `<div class="plugins-list">
-    ${plugins
-      .map((p) => {
-        const highlightsMarkup =
-          p.highlights.length > 0
-            ? `<ul class="plugin-highlights">${p.highlights
-                .map((item) => `<li>${escapeHtml(item)}</li>`)
-                .join('')}</ul>`
-            : '';
-
-        const attributionMarkup = p.attribution
-          ? `<p class="plugin-credit-note">${escapeHtml(p.attribution.prefix)} <a href="${escapeHtml(p.attribution.repoUrl)}">${escapeHtml(p.attribution.repoLabel)}</a> ${escapeHtml(p.attribution.suffix)}${
-              p.attribution.secondaryUrl && p.attribution.secondaryLabel
-                ? ` <a href="${escapeHtml(p.attribution.secondaryUrl)}">${escapeHtml(p.attribution.secondaryLabel)}</a>${
-                    p.attribution.secondarySuffix ? ` ${escapeHtml(p.attribution.secondarySuffix)}` : ''
-                  }`
-                : ''
-            }</p>`
+function renderPluginSheets(plugins) {
+  return plugins
+    .map((p) => {
+      const highlightsMarkup =
+        p.highlights.length > 0
+          ? `<ul class="plugin-highlights">${p.highlights
+              .map((item) => `<li>${escapeHtml(item)}</li>`)
+              .join('')}</ul>`
           : '';
 
-        const releaseDisclosure = p.releaseNotes
-          ? `<details class="release-details">
-              <summary class="release-summary">Release notes for v${escapeHtml(p.version)}</summary>
-              <div class="release-notes-body">${escapeHtml(p.releaseNotes)}</div>
-            </details>`
+      const promptsMarkup =
+        p.suggestedPrompts.length > 0
+          ? `<div class="sheet-prompts">
+              <h4 class="sheet-subhead">Try asking Antigravity</h4>
+              <ul class="prompt-list">
+                ${p.suggestedPrompts
+                  .map(
+                    (prompt, idx) => `<li>${renderCopyBlock({
+                      codeId: `prompt-${p.name}-${idx}`,
+                      codeText: prompt,
+                      ariaLabel: `Copy suggested prompt: ${prompt}`,
+                      isPrompt: true,
+                    })}</li>`
+                  )
+                  .join('\n')}
+              </ul>
+            </div>`
           : '';
 
-        let mediaMarkup = '';
-        if (p.screenshots.length > 1) {
-          const panelsHtml = p.screenshots
-            .map((shot, idx) => {
-              const selected = idx === 0;
-              return `<div
-                class="gallery-panel"
-                role="tabpanel"
-                id="gal-panel-${escapeHtml(p.name)}-${idx}"
-                aria-labelledby="gal-tab-${escapeHtml(p.name)}-${idx}"
-                ${selected ? '' : 'hidden="until-found"'}
-              >
-                ${renderShotFigure({
-                  plugin: p,
-                  shot,
-                  gallery: p.screenshots,
-                  galleryIndex: idx,
-                  eager: false,
-                })}
-              </div>`;
-            })
-            .join('\n');
+      const attributionMarkup = p.attribution
+        ? `<p class="plugin-credit-note">${escapeHtml(p.attribution.prefix)} <a href="${escapeHtml(p.attribution.repoUrl)}">${escapeHtml(p.attribution.repoLabel)}</a> ${escapeHtml(p.attribution.suffix)}${
+            p.attribution.secondaryUrl && p.attribution.secondaryLabel
+              ? ` <a href="${escapeHtml(p.attribution.secondaryUrl)}">${escapeHtml(p.attribution.secondaryLabel)}</a>${
+                  p.attribution.secondarySuffix ? ` ${escapeHtml(p.attribution.secondarySuffix)}` : ''
+                }`
+              : ''
+          }</p>`
+        : '';
 
-          const tabsHtml = p.screenshots
-            .map((shot, idx) => {
-              const selected = idx === 0;
-              return `<button
-                type="button"
-                role="tab"
-                class="gallery-tab-btn"
-                id="gal-tab-${escapeHtml(p.name)}-${idx}"
-                aria-selected="${selected ? 'true' : 'false'}"
-                ${selected ? 'focusgroupstart' : ''}
-              >${escapeHtml(shot.label)}</button>`;
-            })
-            .join('\n');
+      const releaseDisclosure = p.releaseNotes
+        ? `<details class="release-details">
+            <summary class="release-summary">Release notes for v${escapeHtml(p.version)}</summary>
+            <div class="release-notes-body">${escapeHtml(p.releaseNotes)}</div>
+          </details>`
+        : '';
 
-          mediaMarkup = `<div data-tabs>
-            <div class="gallery-panels" data-tab-panels>${panelsHtml}</div>
-            <div class="gallery-tabs" role="tablist" focusgroup="tablist nomemory" aria-label="${escapeHtml(p.displayName)} screenshots">
-              ${tabsHtml}
-            </div>
-          </div>`;
-        } else if (p.screenshots.length === 1) {
-          mediaMarkup = renderShotFigure({
-            plugin: p,
-            shot: p.screenshots[0],
-            gallery: p.screenshots,
-            galleryIndex: 0,
-            eager: false,
-          });
-        } else if (p.schematic) {
-          mediaMarkup = renderSchematicPanel(p.schematic);
-        }
+      let mediaMarkup = '';
+      if (p.screenshots.length > 1) {
+        const panelsHtml = p.screenshots
+          .map((shot, idx) => {
+            const selected = idx === 0;
+            return `<div
+              class="gallery-panel"
+              role="tabpanel"
+              id="gal-panel-${escapeHtml(p.name)}-${idx}"
+              aria-labelledby="gal-tab-${escapeHtml(p.name)}-${idx}"
+              ${selected ? '' : 'hidden="until-found"'}
+            >
+              ${renderShotFigure({
+                plugin: p,
+                shot,
+                gallery: p.screenshots,
+                galleryIndex: idx,
+                eager: false,
+              })}
+            </div>`;
+          })
+          .join('\n');
 
-        return `<article id="plugin-${escapeHtml(p.name)}" class="plugin-band">
-          <div class="plugin-info">
-            <div class="plugin-title-row">
-              <img src="${escapeHtml(p.logoHref)}" alt="" class="plugin-logo" width="44" height="44" loading="lazy" />
+        const tabsHtml = p.screenshots
+          .map((shot, idx) => {
+            const selected = idx === 0;
+            return `<button
+              type="button"
+              role="tab"
+              class="gallery-tab-btn"
+              id="gal-tab-${escapeHtml(p.name)}-${idx}"
+              aria-selected="${selected ? 'true' : 'false'}"
+              ${selected ? 'focusgroupstart' : ''}
+            >${escapeHtml(shot.label)}</button>`;
+          })
+          .join('\n');
+
+        mediaMarkup = `<div data-tabs>
+          <div class="gallery-panels" data-tab-panels>${panelsHtml}</div>
+          <div class="gallery-tabs" role="tablist" focusgroup="tablist nomemory" aria-label="${escapeHtml(p.displayName)} screenshots">
+            ${tabsHtml}
+          </div>
+        </div>`;
+      } else if (p.screenshots.length === 1) {
+        mediaMarkup = renderShotFigure({
+          plugin: p,
+          shot: p.screenshots[0],
+          gallery: p.screenshots,
+          galleryIndex: 0,
+          eager: false,
+        });
+      } else if (p.schematic) {
+        mediaMarkup = renderSchematicPanel(p.schematic);
+      }
+
+      return `<dialog id="plugin-${escapeHtml(p.name)}" class="plugin-sheet" data-plugin-sheet="${escapeHtml(p.name)}" closedby="any" aria-labelledby="sheet-title-${escapeHtml(p.name)}">
+        <div class="sheet-shell">
+          <div class="sheet-head">
+            <div class="sheet-head-id">
+              <img src="${escapeHtml(p.logoHref)}" alt="" class="sheet-logo" width="36" height="36" loading="lazy" />
               <div>
-                <h3 class="plugin-name">${escapeHtml(p.headline)}</h3>
-                <p class="plugin-meta-line">${escapeHtml(p.displayName)} · v${escapeHtml(p.version)} · ${escapeHtml(p.license)} · ${escapeHtml(p.surfacesLabel)}</p>
+                <h2 id="sheet-title-${escapeHtml(p.name)}" class="sheet-title">${escapeHtml(p.displayName)}</h2>
+                <p class="sheet-meta">v${escapeHtml(p.version)} · ${escapeHtml(p.license)} · ${escapeHtml(p.surfacesLabel)}</p>
               </div>
             </div>
-            <p class="plugin-desc">${escapeHtml(p.description)}</p>
-            ${highlightsMarkup}
-            <p class="plugin-setup-note">${escapeHtml(p.setupNote)}</p>
-            ${attributionMarkup}
-            ${renderCopyBlock({
-              codeId: `pl-cmd-${p.name}`,
-              codeText: p.installCmd,
-              ariaLabel: `Copy install command for ${p.displayName}`,
-            })}
-            <div class="plugin-actions">
-              <a href="${escapeHtml(p.releaseUrl)}">Release ${escapeHtml(p.tag)}</a>
-              <a href="${escapeHtml(p.downloadUrl)}">Download .zip</a>
-              <a href="${escapeHtml(p.homepage)}">Source and docs</a>
+            <div class="sheet-controls">
+              <button type="button" class="lightbox-btn" data-sheet-nav="prev" aria-label="Previous plugin">Prev</button>
+              <button type="button" class="lightbox-btn" data-sheet-nav="next" aria-label="Next plugin">Next</button>
+              <button type="button" class="lightbox-btn" data-sheet-close>Close</button>
             </div>
-            ${releaseDisclosure}
           </div>
-          <div class="plugin-media">${mediaMarkup}</div>
-        </article>`;
-      })
-      .join('\n')}
-  </div>`;
+          <div class="sheet-body">
+            ${mediaMarkup ? `<div class="sheet-visual">${mediaMarkup}</div>` : ''}
+            <div class="sheet-details">
+              <h3 class="sheet-headline">${escapeHtml(p.headline)}</h3>
+              <p class="plugin-desc">${escapeHtml(p.description)}</p>
+              ${highlightsMarkup}
+              ${promptsMarkup}
+              <p class="plugin-setup-note">${escapeHtml(p.setupNote)}</p>
+              ${attributionMarkup}
+              ${renderCopyBlock({
+                codeId: `sheet-cmd-${p.name}`,
+                codeText: p.installCmd,
+                ariaLabel: `Copy install command for ${p.displayName}`,
+              })}
+              <div class="plugin-actions">
+                <a href="${escapeHtml(p.releaseUrl)}">Release ${escapeHtml(p.tag)}</a>
+                <a href="${escapeHtml(p.downloadUrl)}">Download .zip</a>
+                <a href="${escapeHtml(p.homepage)}">Source and docs</a>
+              </div>
+              ${releaseDisclosure}
+            </div>
+          </div>
+        </div>
+      </dialog>`;
+    })
+    .join('\n');
 }
 
 function renderInstallTabs(plugins, repo) {
   const sample = plugins[0] || {
     name: 'usage-monitor',
+    displayName: 'Usage & Speed Monitor',
     version: '2.1.2',
     tag: 'usage-monitor-v2.1.2',
+    setupNote: 'Works out of the box with no API variable setup in Antigravity.',
   };
 
   const releaseTagSnippet = `agy plugin install https://github.com/${repo}/tree/${sample.tag}/plugins/${sample.name}`;
@@ -684,7 +821,34 @@ function renderInstallTabs(plugins, repo) {
     `ln -s "$(pwd)/spider-antigravity-mods/plugins/${sample.name}" ~/.gemini/config/plugins/${sample.name}`,
   ].join('\n');
 
+  const selectorBar =
+    plugins.length > 0
+      ? `<div class="install-bar">
+          <label for="install-plugin-select" class="install-select-label">Target plugin</label>
+          <select id="install-plugin-select" class="install-select">
+            ${plugins
+              .map(
+                (p, idx) =>
+                  `<option value="${escapeHtml(p.name)}"${idx === 0 ? ' selected' : ''}>${escapeHtml(p.displayName)} (v${escapeHtml(p.version)})</option>`
+              )
+              .join('\n')}
+          </select>
+        </div>`
+      : '';
+
+  const installData = {
+    repo,
+    plugins: plugins.map((p) => ({
+      name: p.name,
+      displayName: p.displayName,
+      version: p.version,
+      tag: p.tag,
+      setupNote: p.setupNote,
+    })),
+  };
+
   return `<div class="install-surface" data-tabs>
+    ${selectorBar}
     <div class="tablist-bar">
       <div class="tablist-scroll" role="tablist" focusgroup="tablist nomemory" aria-label="Installation methods">
         <button type="button" role="tab" class="tab-btn" id="inst-tab-tag" aria-selected="true" focusgroupstart>Release tag</button>
@@ -701,6 +865,7 @@ function renderInstallTabs(plugins, repo) {
             codeText: releaseTagSnippet,
             ariaLabel: 'Copy release tag install command',
           })}
+          <p id="install-setup-note" class="install-setup-note">${escapeHtml(sample.setupNote)}</p>
         </div>
       </div>
       <div class="tab-panel" role="tabpanel" id="inst-panel-zip" aria-labelledby="inst-tab-zip" hidden="until-found">
@@ -726,6 +891,7 @@ function renderInstallTabs(plugins, repo) {
         </div>
       </div>
     </div>
+    <script type="application/json" id="catalog-install-data">${escapeJsonForScript(installData)}</script>
   </div>`;
 }
 
@@ -733,9 +899,9 @@ function renderCatalogTable(plugins) {
   const rows = plugins
     .map(
       (p) => `<tr>
-        <td><strong>${escapeHtml(p.name)}</strong></td>
+        <td><button type="button" class="table-plugin-btn" data-open-plugin="${escapeHtml(p.name)}">${escapeHtml(p.name)}</button></td>
+        <td>${p.kind === 'ui' ? 'UI panel' : 'MCP tools'}</td>
         <td><code>${escapeHtml(p.version)}</code></td>
-        <td>${escapeHtml(p.description)}</td>
         <td class="sha-cell"><code>${escapeHtml(p.sha256)}</code></td>
         <td><a href="${escapeHtml(p.releaseUrl)}">${escapeHtml(p.tag)}</a> · <a href="${escapeHtml(p.downloadUrl)}">.zip</a></td>
       </tr>`
@@ -748,8 +914,8 @@ function renderCatalogTable(plugins) {
       <thead>
         <tr>
           <th scope="col">Plugin</th>
+          <th scope="col">Surface</th>
           <th scope="col">Version</th>
-          <th scope="col">Description</th>
           <th scope="col">SHA-256</th>
           <th scope="col">Release</th>
         </tr>
@@ -761,12 +927,22 @@ function renderCatalogTable(plugins) {
   </div>`;
 }
 
+function renderLicenseSummary(plugins) {
+  const nonMit = plugins.filter((p) => p.license && p.license !== 'MIT');
+  if (nonMit.length === 0) {
+    return 'MIT licensed.';
+  }
+  const exceptions = nonMit.map((p) => `${p.name} (${p.license})`).join(', ');
+  return `MIT licensed, except ${exceptions}.`;
+}
+
 function renderHtmlDocument({ marketplace, updates, plugins, repo }) {
   const repoName = marketplace.name || 'spider-antigravity-mods';
   const ownerName = marketplace.owner?.name || repo.split('/')[0];
   const ownerUrl = marketplace.owner?.url || `https://github.com/${ownerName}`;
   const repoUrl = `https://github.com/${repo}`;
   const updatedAt = sanitizeCopyText(updates.updatedAt || '');
+  const licenseSummary = renderLicenseSummary(plugins);
 
   return `<!doctype html>
 <html lang="en">
@@ -776,14 +952,14 @@ function renderHtmlDocument({ marketplace, updates, plugins, repo }) {
   <meta name="color-scheme" content="light dark" />
   <script>try{const v=localStorage.getItem('color-scheme');if(v==='light'||v==='dark')document.querySelector('meta[name="color-scheme"]').content=v;}catch{}</script>
   <title>Antigravity Plugin Catalog | ${escapeHtml(repoName)}</title>
-  <meta name="description" content="Native Google Antigravity plugins by ${escapeHtml(ownerName)}: Usage & Speed Monitor, GitLab MR Dashboard, Claude Agent bridge, and read-only SonarQube diagnostics." />
+  <meta name="description" content="Zero-dependency MCP servers and native UI panels for Google Antigravity by ${escapeHtml(ownerName)}, built for Node.js 22.18+ with SHA-256 verified release archives." />
   <meta property="og:title" content="Antigravity Plugin Catalog | ${escapeHtml(repoName)}" />
   <meta property="og:description" content="Zero-dependency MCP servers and native UI panels for Google Antigravity." />
   <meta property="og:type" content="website" />
   <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" />
   <link rel="stylesheet" href="./styles.css" />
   <script type="module" src="./app.js"></script>
 </head>
@@ -799,7 +975,7 @@ function renderHtmlDocument({ marketplace, updates, plugins, repo }) {
       <div class="header-nav">
         <nav aria-label="Primary">
           <ul class="nav-links">
-            <li class="nav-hide-xs"><a href="#plugins">Plugins</a></li>
+            <li class="nav-hide-xs"><a href="#plugins">Catalog</a></li>
             <li class="nav-hide-mobile"><a href="#install">Install</a></li>
             <li class="nav-hide-mobile"><a href="#catalog">Feeds</a></li>
             <li><a href="${escapeHtml(repoUrl)}">GitHub</a></li>
@@ -819,29 +995,24 @@ function renderHtmlDocument({ marketplace, updates, plugins, repo }) {
   </header>
 
   <main id="main-content">
-    <section class="hero" aria-labelledby="hero-title">
-      <div class="container">
-        <div class="hero-head">
-          <h1 id="hero-title" class="hero-title">Native plugins for Google Antigravity</h1>
-          <p class="hero-lead">Zero-dependency MCP servers and native UI panels for telemetry, GitLab reviews, Claude Code sessions, and SonarQube diagnostics.</p>
-          <a class="primary-cta" href="#plugins">Browse plugins</a>
-        </div>
-        ${renderHeroWorkbench(plugins)}
+    <section class="masthead" aria-labelledby="hero-title">
+      <div class="container masthead-inner">
+        <h1 id="hero-title" class="masthead-title">Native plugins for Google Antigravity</h1>
+        <p class="masthead-lead">Zero-dependency MCP servers and native UI panels built for Node.js 22.18+, verified with SHA-256 release archives.</p>
       </div>
     </section>
 
-    <section id="plugins" class="section container" aria-labelledby="plugins-heading">
+    <section id="plugins" class="catalog-section container" aria-labelledby="plugins-heading">
       <div class="section-header">
-        <h2 id="plugins-heading" class="section-title">Plugins in the catalog</h2>
-        <p class="section-subtitle">Self-contained plugins built on Node.js 22.18+ with zero runtime dependencies and SHA-256 verified release archives.</p>
+        <h2 id="plugins-heading" class="section-title">Plugin catalog</h2>
       </div>
-      ${renderPluginBands(plugins)}
+      ${renderCatalogSection(plugins)}
     </section>
 
     <section id="install" class="section container" aria-labelledby="install-heading">
       <div class="section-header">
         <h2 id="install-heading" class="section-title">Install and verify</h2>
-        <p class="section-subtitle">Install any plugin directly from its release tag, verify lean release archives with SHA-256 checksums, or link a local checkout for development.</p>
+        <p class="section-subtitle">Select any plugin to generate its immutable release command, SHA-256 archive script, or local development symlink.</p>
       </div>
       ${renderInstallTabs(plugins, repo)}
     </section>
@@ -862,7 +1033,7 @@ function renderHtmlDocument({ marketplace, updates, plugins, repo }) {
 
   <footer class="site-footer">
     <div class="container footer-inner">
-      <span>Built by <a href="${escapeHtml(ownerUrl)}">${escapeHtml(ownerName)}</a> for <a href="https://antigravity.google">Google Antigravity</a>. Requires Node.js 22.18+. MIT licensed, except usage-monitor (GPL-3.0-only).</span>
+      <span>Built by <a href="${escapeHtml(ownerUrl)}">${escapeHtml(ownerName)}</a> for <a href="https://antigravity.google">Google Antigravity</a>. Requires Node.js 22.18+. ${escapeHtml(licenseSummary)}</span>
       <div class="footer-links">
         <a href="${escapeHtml(repoUrl)}">Repository</a>
         <a href="./marketplace.json">marketplace.json</a>
@@ -870,6 +1041,8 @@ function renderHtmlDocument({ marketplace, updates, plugins, repo }) {
       </div>
     </div>
   </footer>
+
+  ${renderPluginSheets(plugins)}
 
   <dialog id="screenshot-dialog" class="lightbox" closedby="any" aria-labelledby="lightbox-title">
     <div class="lightbox-shell">

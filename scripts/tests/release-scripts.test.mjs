@@ -648,6 +648,11 @@ describe('build-site.mjs', () => {
     assert.ok(html.includes('https://github.com/yuhuan-dev/antigravity-usage-monitor'));
     assert.ok(html.includes('yuhuan-dev/antigravity-usage-monitor'));
     assert.ok(html.includes('https://github.com/INK-Q/agy-fast'));
+    assert.ok(html.includes('id="catalog-search"'));
+    assert.ok(html.includes('name="plugin-filter"'));
+    assert.ok(html.includes('data-plugin-sheet="usage-monitor"'));
+    assert.ok(html.includes('id="install-plugin-select"'));
+    assert.ok(html.includes('id="catalog-install-data"'));
   });
 
   it('supports --local mode and empty plugin catalogs gracefully', () => {
@@ -665,6 +670,10 @@ describe('build-site.mjs', () => {
     assert.ok(!localHtml.includes('—'), 'Local generated HTML must not contain em-dashes');
     assert.ok(localHtml.includes('https://github.com/pingdotgg/t3code'));
     assert.ok(localHtml.includes('T3 Code (pingdotgg/t3code)'));
+    assert.ok(localHtml.includes('Try asking Antigravity'));
+    assert.ok(localHtml.includes('data-kind="ui"'));
+    assert.ok(localHtml.includes('data-kind="mcp"'));
+    assert.ok(localHtml.includes('is-lead'));
 
     const emptyOut = makeTempDir('site-empty-');
     writeFileSync(

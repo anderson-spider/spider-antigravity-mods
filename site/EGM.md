@@ -9,18 +9,17 @@ published (see [`../scripts/EGM.md`](../scripts/EGM.md)). The generated page loa
 script.
 
 `app.js` uses no framework and no imports. It adds progressive enhancement to the server-rendered markup: a theme
-toggle, copy-to-clipboard buttons, accessible tabs, a JavaScript fallback for the scrolled-header state, and a
-screenshot lightbox gallery. It prefers native platform features (Invoker Commands, `focusgroup`,
-`hidden="until-found"`, `closedby`, scroll-driven animations) and falls back to JavaScript when the browser lacks
-them.
+toggle, copy-to-clipboard buttons, accessible tabs, catalog search and surface filtering, deep-dive plugin inspector
+sheets, an interactive install target selector, a JavaScript fallback for the scrolled-header state, and a screenshot
+lightbox gallery. It prefers native platform features (Invoker Commands, `focusgroup`, `hidden="until-found"`,
+`closedby`, scroll-driven animations) and falls back to JavaScript when the browser lacks them.
 
 ## Interface
 
 `app.js` and `styles.css` expect the DOM contract below. `scripts/build-site.mjs` must emit it: see
 [../scripts/build-site.mjs:renderHtmlDocument], [../scripts/build-site.mjs:renderCopyBlock],
-[../scripts/build-site.mjs:renderShotFigure] and [../scripts/build-site.mjs:renderInstallTabs]. Tab markup also
-comes from [../scripts/build-site.mjs:renderHeroWorkbench] and the per-plugin screenshot gallery in
-[../scripts/build-site.mjs:renderPluginBands].
+[../scripts/build-site.mjs:renderShotFigure], [../scripts/build-site.mjs:renderCatalogSection],
+[../scripts/build-site.mjs:renderPluginSheets] and [../scripts/build-site.mjs:renderInstallTabs].
 
 - **Theme**:
   - `meta[name="color-scheme"]` stores the theme in its `content` attribute: `light`, `dark`, or `light dark`
@@ -50,9 +49,18 @@ comes from [../scripts/build-site.mjs:renderHeroWorkbench] and the per-plugin sc
   - The theme switches through `:root:has(> head > meta[name="color-scheme"][content="light"|"dark"])`.
   - The copy tip is shown only through the adjacent-sibling selector
     `.copy-button[data-copied|data-failed] + .copy-tip`, so the tip must directly follow its button.
-  - Open-state lightbox styles apply only to `dialog.lightbox[open]` without `data-closing`.
+  - Open-state dialog styles apply only to `dialog.lightbox[open]` and `dialog.plugin-sheet[open]` without `data-closing`.
 
-  [styles.css::root] [styles.css:.copy-tip] [styles.css:dialog.lightbox]
+  [styles.css::root] [styles.css:.copy-tip] [styles.css:dialog.lightbox] [styles.css:dialog.plugin-sheet]
+- **Catalog filter**:
+  - `#catalog-search`, `input[name="plugin-filter"]`, `#catalog-grid`, `.plugin-card[data-plugin][data-kind][data-search]`,
+    `#catalog-count`, `#catalog-empty`, and `#catalog-reset` [app.js:initCatalogFilter].
+- **Plugin inspector sheets**:
+  - `dialog.plugin-sheet[data-plugin-sheet][closedby="any"]` dialogs opened by `[data-open-plugin]` triggers, navigated
+    via `[data-sheet-nav="prev"|"next"]`, and closed via `[data-sheet-close]` [app.js:initPluginSheets].
+- **Install target selector**:
+  - `#install-plugin-select`, `#catalog-install-data` JSON script, `#install-code-tag`, `#install-code-zip`,
+    `#install-code-dev`, and `#install-setup-note` [app.js:initInstallSelector].
 - **Lightbox**:
   - `dialog#screenshot-dialog` must contain `#lightbox-title`, `#lightbox-img`, `#lightbox-caption`,
     `#lightbox-counter`, `#lightbox-prev`, `#lightbox-next` and `#lightbox-close` [app.js:lightbox].
@@ -87,13 +95,15 @@ comes from [../scripts/build-site.mjs:renderHeroWorkbench] and the per-plugin sc
   - A container is skipped if it has no tablist, no tabs, or no panels.
 
   [app.js:supportsFocusGroup]
-- **Gallery navigation**:
+- **Gallery & sheet navigation**:
   - The start index must be a finite value in `[0, length)`, or it falls back to 0 [app.js:activeGalleryIndex].
   - Prev, next, and the arrow keys wrap around, and do nothing for a gallery of one item or fewer. For a single item,
     the counter and the prev/next buttons are hidden [app.js:renderLightboxSlide].
   - If `data-gallery` is invalid, a one-item gallery is built from the trigger instead
     [app.js:collectGalleryForTrigger].
-- **Closing the lightbox**:
+  - Plugin inspector sheets cycle across currently visible `.plugin-card` elements (or all sheets when none are visible)
+    and sync `#plugin-<name>` URL hashes via `history.replaceState` [app.js:initPluginSheets].
+- **Closing dialogs**:
   - When top-layer exit transitions are supported (`CSS.supports('overlay', 'auto')` plus the `display`
     allow-discrete probe), `close()` runs immediately [app.js:supportsTopLayerExit] [app.js:canTransitionDisplay].
   - Otherwise the dialog gets `data-closing`, and the close waits for running animations for at most 600 ms. The wait
@@ -112,10 +122,13 @@ comes from [../scripts/build-site.mjs:renderHeroWorkbench] and the per-plugin sc
 - **Clipboard.** Copying uses `navigator.clipboard.writeText` only, with no `execCommand` fallback
   [app.js:copyTargetText].
 - **DOM changes**:
-  - Meta `content`, the `is-scrolled`, `more-start` and `more-end` classes, and the `data-copied`, `data-failed` and
-    `data-closing` attributes.
+  - Meta `content`, the `is-scrolled`, `is-lead`, `more-start` and `more-end` classes, and the `data-copied`,
+    `data-failed` and `data-closing` attributes.
+  - Card `hidden` state, `#catalog-count`, `#catalog-empty` and `#catalog-grid` visibility, and install snippet updates.
   - Tab `aria-selected`, `tabIndex`, `hidden` and `focusgroupstart`.
-  - Lightbox text and `img` attributes, and the `showModal()` and `close()` calls.
+  - Lightbox text and `img` attributes, and the `showModal()` and `close()` calls on `.plugin-sheet` and `#screenshot-dialog`.
+- **Navigation**: `history.replaceState` updates `#plugin-<name>` when opening or closing a plugin inspector sheet
+  [app.js:initPluginSheets].
 
   [app.js:reportCopy] [app.js:renderLightboxSlide] [app.js:closeTopLayer]
 - **Listeners and timers**:

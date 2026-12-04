@@ -278,10 +278,17 @@ Every CLI exits 0 on success and on `--help`, and exits 1 on any thrown error. `
 - **PNG dimensions.** These are emitted only when the file passes the `PNG_SIGNATURE`/`IHDR` check
   [build-site.mjs:readPngDimensions].
 - **DOM contract.** The rendered HTML provides the DOM hooks that `../site/app.js` needs [build-site.mjs:renderCopyBlock]
-  [build-site.mjs:renderShotFigure] [build-site.mjs:renderHtmlDocument]:
+  [build-site.mjs:renderShotFigure] [build-site.mjs:renderCatalogSection] [build-site.mjs:renderPluginSheets]
+  [build-site.mjs:renderInstallTabs] [build-site.mjs:renderHtmlDocument]:
   - `#theme-toggle` and `meta[name="color-scheme"]`.
   - `button.copy-button[command="--copy"][commandfor]` with a sibling `.copy-tip`.
   - `[data-tabs]`/`[data-tab-panels]` with the `tab`/`tabpanel` roles.
+  - `#catalog-search`, `input[name="plugin-filter"]`, `#catalog-grid`, `.plugin-card[data-plugin][data-kind][data-search]`,
+    `#catalog-count`, `#catalog-empty`, and `#catalog-reset`.
+  - `dialog.plugin-sheet[data-plugin-sheet][closedby="any"]` with `[data-open-plugin]`, `[data-sheet-nav]`, and
+    `[data-sheet-close]`.
+  - `#install-plugin-select`, `#catalog-install-data`, `#install-code-tag`, `#install-code-zip`, `#install-code-dev`, and
+    `#install-setup-note`.
   - `.shot-trigger[data-gallery][data-gallery-index]`.
   - `dialog#screenshot-dialog[closedby="any"]` with the `lightbox-*` ids.
 

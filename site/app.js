@@ -230,16 +230,7 @@ if (!window.CSS?.supports?.('animation-timeline', 'scroll()')) {
   }
 }
 
-/* Native <dialog> Lightbox with light-dismiss & top-layer exit fallback */
-const lightbox = document.getElementById('screenshot-dialog');
-const lightboxTitle = document.getElementById('lightbox-title');
-const lightboxImg = document.getElementById('lightbox-img');
-const lightboxCaption = document.getElementById('lightbox-caption');
-const lightboxCounter = document.getElementById('lightbox-counter');
-const lightboxPrev = document.getElementById('lightbox-prev');
-const lightboxNext = document.getElementById('lightbox-next');
-const lightboxClose = document.getElementById('lightbox-close');
-
+/* Shared Top-Layer Dialog Exit Helper */
 let supportsDisplayTransition;
 function canTransitionDisplay() {
   if (supportsDisplayTransition !== undefined) return supportsDisplayTransition;
@@ -276,6 +267,291 @@ async function closeTopLayer(dialogEl) {
   }
   dialogEl.close();
 }
+
+/* Catalog Search & Segmented Filter */
+function initCatalogFilter() {
+  const searchInput = document.getElementById('catalog-search');
+  const filterRadios = Array.from(document.querySelectorAll('input[name="plugin-filter"]'));
+  const catalogGrid = document.getElementById('catalog-grid');
+  const cards = catalogGrid ? Array.from(catalogGrid.querySelectorAll('.plugin-card')) : [];
+  const countEl = document.getElementById('catalog-count');
+  const emptyEl = document.getElementById('catalog-empty');
+  const resetBtn = document.getElementById('catalog-reset');
+
+  if (!catalogGrid || cards.length === 0) return;
+
+  function applyFilter() {
+    const query = (searchInput?.value || '').trim().toLowerCase();
+    const tokens = query ? query.split(/\s+/).filter(Boolean) : [];
+    const activeRadio = filterRadios.find((r) => r.checked);
+    const kindFilter = activeRadio ? activeRadio.value : 'all';
+
+    const visibleCards = [];
+    for (const card of cards) {
+      const kind = card.getAttribute('data-kind') || '';
+      const haystack = card.getAttribute('data-search') || '';
+      const matchesKind = kindFilter === 'all' || kind === kindFilter;
+      const matchesQuery = tokens.every((token) => haystack.includes(token));
+      const visible = matchesKind && matchesQuery;
+      card.hidden = !visible;
+      card.classList.remove('is-lead');
+      if (visible) visibleCards.push(card);
+    }
+
+    const useLead =
+      visibleCards.length === 1 || (visibleCards.length >= 3 && visibleCards.length % 2 === 1);
+    if (useLead && visibleCards[0]) {
+      visibleCards[0].classList.add('is-lead');
+    }
+
+    catalogGrid.hidden = visibleCards.length === 0;
+    if (emptyEl) {
+      emptyEl.hidden = visibleCards.length > 0;
+    }
+    if (countEl) {
+      const noun = cards.length === 1 ? 'plugin' : 'plugins';
+      countEl.textContent = `Showing ${visibleCards.length} of ${cards.length} ${noun}`;
+    }
+  }
+
+  if (searchInput) {
+    searchInput.addEventListener('input', applyFilter);
+    searchInput.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape' && searchInput.value) {
+        event.preventDefault();
+        searchInput.value = '';
+        applyFilter();
+      }
+    });
+  }
+
+  for (const radio of filterRadios) {
+    radio.addEventListener('change', applyFilter);
+  }
+
+  if (resetBtn) {
+    resetBtn.addEventListener('click', () => {
+      if (searchInput) searchInput.value = '';
+      const allRadio = filterRadios.find((r) => r.value === 'all');
+      if (allRadio) allRadio.checked = true;
+      applyFilter();
+      searchInput?.focus();
+    });
+  }
+
+  document.addEventListener('keydown', (event) => {
+    if (event.key !== '/' || event.ctrlKey || event.metaKey || event.altKey) return;
+    if (!searchInput) return;
+    const target = event.target;
+    if (
+      target instanceof HTMLElement &&
+      (target.matches('input, textarea, select') || target.isContentEditable)
+    ) {
+      return;
+    }
+    if (document.querySelector('dialog[open]')) return;
+    event.preventDefault();
+    searchInput.focus();
+  });
+}
+
+/* Plugin Inspector Sheets (<dialog class="plugin-sheet">) */
+function initPluginSheets() {
+  const sheets = Array.from(document.querySelectorAll('dialog.plugin-sheet[data-plugin-sheet]'));
+  if (sheets.length === 0) return;
+
+  const sheetByName = new Map();
+  for (const sheet of sheets) {
+    const name = sheet.getAttribute('data-plugin-sheet');
+    if (name) sheetByName.set(name, sheet);
+  }
+
+  function getOrderedPluginNames() {
+    const visibleCards = Array.from(
+      document.querySelectorAll('.plugin-card:not([hidden])[data-plugin]')
+    );
+    const source =
+      visibleCards.length > 0
+        ? visibleCards.map((c) => c.getAttribute('data-plugin'))
+        : sheets.map((s) => s.getAttribute('data-plugin-sheet'));
+    return source.filter((name) => Boolean(name && sheetByName.has(name)));
+  }
+
+  function clearPluginHash() {
+    if (window.location.hash.startsWith('#plugin-')) {
+      history.replaceState(null, '', window.location.pathname + window.location.search);
+    }
+  }
+
+  function openPluginSheet(name, { updateHash = true } = {}) {
+    const target = sheetByName.get(name);
+    if (!target) return;
+
+    for (const other of sheets) {
+      if (other !== target && other.open) {
+        other.removeAttribute('data-closing');
+        other.close();
+      }
+    }
+
+    target.removeAttribute('data-closing');
+    if (!target.open) {
+      target.showModal();
+    }
+    const body = target.querySelector('.sheet-body');
+    if (body) body.scrollTop = 0;
+
+    if (updateHash && window.location.hash !== `#plugin-${name}`) {
+      history.replaceState(null, '', `#plugin-${name}`);
+    }
+  }
+
+  function closePluginSheet(sheet) {
+    clearPluginHash();
+    closeTopLayer(sheet);
+  }
+
+  document.addEventListener('click', (event) => {
+    if (!(event.target instanceof Element)) return;
+
+    const opener = event.target.closest('[data-open-plugin]');
+    if (opener) {
+      const name = opener.getAttribute('data-open-plugin');
+      if (name) openPluginSheet(name);
+      return;
+    }
+
+    const closer = event.target.closest('[data-sheet-close]');
+    if (closer) {
+      const sheet = closer.closest('dialog.plugin-sheet');
+      if (sheet) closePluginSheet(sheet);
+      return;
+    }
+
+    const navBtn = event.target.closest('[data-sheet-nav]');
+    if (navBtn) {
+      const sheet = navBtn.closest('dialog.plugin-sheet');
+      const currentName = sheet?.getAttribute('data-plugin-sheet');
+      const direction = navBtn.getAttribute('data-sheet-nav');
+      const names = getOrderedPluginNames();
+      if (!currentName || names.length <= 1) return;
+      const idx = names.indexOf(currentName);
+      const baseIdx = idx === -1 ? 0 : idx;
+      const nextIdx =
+        direction === 'prev'
+          ? (baseIdx - 1 + names.length) % names.length
+          : (baseIdx + 1) % names.length;
+      openPluginSheet(names[nextIdx]);
+    }
+  });
+
+  for (const sheet of sheets) {
+    sheet.addEventListener('cancel', (event) => {
+      if (event.target !== sheet) return;
+      event.preventDefault();
+      closePluginSheet(sheet);
+    });
+
+    sheet.addEventListener('close', () => {
+      if (!sheets.some((s) => s.open)) {
+        clearPluginHash();
+      }
+    });
+
+    if (!('closedBy' in HTMLDialogElement.prototype)) {
+      sheet.addEventListener('click', (event) => {
+        if (event.target !== sheet) return;
+        const rect = sheet.getBoundingClientRect();
+        const inside =
+          rect.top <= event.clientY &&
+          event.clientY <= rect.top + rect.height &&
+          rect.left <= event.clientX &&
+          event.clientX <= rect.left + rect.width;
+        if (!inside) {
+          closePluginSheet(sheet);
+        }
+      });
+    }
+  }
+
+  function syncFromHash() {
+    if (!window.location.hash.startsWith('#plugin-')) return;
+    const name = window.location.hash.slice('#plugin-'.length);
+    if (sheetByName.has(name)) {
+      openPluginSheet(name, { updateHash: false });
+    }
+  }
+
+  syncFromHash();
+  window.addEventListener('hashchange', syncFromHash);
+}
+
+/* Interactive Install Target Selector */
+function initInstallSelector() {
+  const selectEl = document.getElementById('install-plugin-select');
+  const dataEl = document.getElementById('catalog-install-data');
+  if (!selectEl || !dataEl) return;
+
+  let payload;
+  try {
+    payload = JSON.parse(dataEl.textContent || '{}');
+  } catch {
+    return;
+  }
+
+  const repo = payload?.repo;
+  const plugins = Array.isArray(payload?.plugins) ? payload.plugins : [];
+  if (!repo || plugins.length === 0) return;
+
+  const byName = new Map(plugins.map((p) => [p.name, p]));
+  const tagCode = document.getElementById('install-code-tag');
+  const zipCode = document.querySelector('#install-code-zip code');
+  const devCode = document.querySelector('#install-code-dev code');
+  const setupNoteEl = document.getElementById('install-setup-note');
+
+  function updateCommands(pluginName) {
+    const plugin = byName.get(pluginName);
+    if (!plugin) return;
+
+    if (tagCode) {
+      tagCode.textContent = `agy plugin install https://github.com/${repo}/tree/${plugin.tag}/plugins/${plugin.name}`;
+    }
+    if (zipCode) {
+      zipCode.textContent = [
+        `curl -fsSLO https://github.com/${repo}/releases/download/${plugin.tag}/${plugin.name}-${plugin.version}.zip`,
+        `curl -fsSLO https://github.com/${repo}/releases/download/${plugin.tag}/${plugin.name}-${plugin.version}.zip.sha256`,
+        `shasum -a 256 -c ${plugin.name}-${plugin.version}.zip.sha256 && unzip -q ${plugin.name}-${plugin.version}.zip -d /tmp/${plugin.name} && agy plugin install /tmp/${plugin.name}`,
+      ].join('\n');
+    }
+    if (devCode) {
+      devCode.textContent = [
+        `git clone https://github.com/${repo}.git`,
+        `ln -s "$(pwd)/spider-antigravity-mods/plugins/${plugin.name}" ~/.gemini/config/plugins/${plugin.name}`,
+      ].join('\n');
+    }
+    if (setupNoteEl) {
+      setupNoteEl.textContent = plugin.setupNote || '';
+    }
+  }
+
+  selectEl.addEventListener('change', () => {
+    updateCommands(selectEl.value);
+  });
+}
+
+initCatalogFilter();
+initPluginSheets();
+initInstallSelector();
+
+/* Native <dialog> Screenshot Lightbox with light-dismiss & top-layer exit fallback */
+const lightbox = document.getElementById('screenshot-dialog');
+const lightboxTitle = document.getElementById('lightbox-title');
+const lightboxImg = document.getElementById('lightbox-img');
+const lightboxCaption = document.getElementById('lightbox-caption');
+const lightboxCounter = document.getElementById('lightbox-counter');
+const lightboxPrev = document.getElementById('lightbox-prev');
+const lightboxNext = document.getElementById('lightbox-next');
+const lightboxClose = document.getElementById('lightbox-close');
 
 let activeGallery = [];
 let activeGalleryIndex = 0;
