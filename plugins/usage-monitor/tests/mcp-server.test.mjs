@@ -299,7 +299,8 @@ describe('Usage Monitor MCP App server', () => {
           idleOrWaitGap: 1,
           activeSlowGap: 2,
           asyncWakeupFast: 0,
-          prefixOrReplicaMiss: 2,
+          prefixInvalidation: 1,
+          replicaMiss: 1,
           compactionResets: 0,
           contextDilutionTurns: 1,
           sustainedCollapse: { runs: 1, turns: 4, maxStreak: 4, activeStreak: 3 },
@@ -376,6 +377,8 @@ describe('Usage Monitor MCP App server', () => {
     assert.match(summaryText, /Session Health: DEGRADED/);
     assert.match(summaryText, /Debug cache collapse/);
     assert.match(summaryText, /48\.5% hit/);
+    assert.match(summaryText, /prefix_invalidation=1/);
+    assert.match(summaryText, /replica_miss=1/);
     assert.match(summaryText, /active collapse 3x/);
     assert.match(summaryText, /Eff\. 120\.0 tok\/s/);
     assert.match(summaryText, /Gaps >60s: 3\/10/);

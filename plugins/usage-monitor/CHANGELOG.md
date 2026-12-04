@@ -1,5 +1,18 @@
 # Changelog
 
+## 2.2.9 - 2026-12-04
+
+### Changed
+
+- **Split `prefix_or_replica_miss` into `prefix_invalidation` and `replica_miss` (`backend/session-health.mjs`, `mcp/server.mjs`, `ui/dashboard/*`, `ui/health-card/main.js`):**
+  - Isolated 0%-cache fallback misses (normal ~1% backend replica routing / KV eviction) now classify as `replica_miss` and render with a neutral blue `is-info` badge (`Replica` / `Réplica`).
+  - Partial mid-prompt cache breaks (`cacheReadTokens > 0` with `< 50%` hit and `< 75%` retained) and consecutive unattributed fallback misses (`2+` in a row, retroactively promoting the first miss in the streak) classify as `prefix_invalidation` and keep the red `is-danger` badge (`Prefix` / `Prefixo`).
+  - `mergeAgentSessionHealths()` preserves backward compatibility by mapping legacy `prefixOrReplicaMiss` payloads into `replicaMiss`.
+
+### Fixed
+
+- **Silent `Warn` Status on Isolated Replica Misses (`backend/session-health.mjs`, `ui/dashboard/i18n/*`, `ui/health-card/main.js`):** Long sessions with two isolated 0%-cache replica misses are no longer downgraded to `warn` with an empty findings list. `warn` now triggers on `prefixInvalidation >= 2` (with a `prefix_invalidation` finding) or when isolated replica misses are genuinely elevated (`>= 3` and `>= 5%` across `>= 10` eligible transitions, with an `elevated_replica_misses` finding).
+
 ## 2.2.8 - 2026-12-02
 
 ### Fixed

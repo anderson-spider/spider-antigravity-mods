@@ -20,7 +20,7 @@ Offline MCP App and CLI `statusLine` telemetry monitor for Google Antigravity De
 
 ![Usage & Speed Monitor Steps tab showing per-step records with agent badges, speed, TTFT, context breakdown, cache diagnostics, and cost](./assets/screenshots/dashboard-steps.png)
 
-*Chronological per-step telemetry with turn rail, `Main` and subagent (`S1`/`S2`) filters, throughput/TTFT metrics, context tokens, cache-miss badges (`Slow`, `Model`, `Plan`, `Compact`), and per-step cost.*
+*Chronological per-step telemetry with turn rail, `Main` and subagent (`S1`/`S2`) filters, throughput/TTFT metrics, context tokens, cache-miss badges (`Slow`, `Model`, `Plan`, `Prefix`, `Replica`, `Compact`), and per-step cost.*
 
 ### Inline Session Health Card
 
@@ -42,7 +42,7 @@ Usage & Speed Monitor tracks token throughput, latency, context allocation, quot
 ### Key Capabilities
 
 - **Session Health Diagnostics:**
-  - **Prompt Cache Miss Attribution:** Classifies cache misses across `plan_mode_switch`, `model_switch`, `error_retry`, `idle_or_wait_gap`, `active_slow_gap`, `async_wakeup_fast`, and `prefix_or_replica_miss` while separating compaction resets and context dilution.
+  - **Prompt Cache Miss Attribution:** Classifies cache misses across `plan_mode_switch`, `model_switch`, `error_retry`, `idle_or_wait_gap`, `active_slow_gap`, `async_wakeup_fast`, `prefix_invalidation` (partial mid-prompt cache breaks or consecutive unattributed misses), and `replica_miss` (isolated 0%-cache misses) while separating compaction resets and context dilution.
   - **Sustained Cache Collapse Detection:** Flags consecutive cache-miss streaks of 3+ turns across the Overview `SessionHealthWidget`, inline chat card, and CLI `statusLine`.
   - **Active Time & Effective TPS:** Separates LLM generation time from non-blocking tool execution time, calculates Effective TPS over active duration, and tracks active inter-step gaps over 60 seconds.
   - **Context & Workflow Hygiene:** Monitors ≥150k prompt pressure, high-context multimodal turns (≥150k and ≥180k), and single-tool vs. batched tool-turn efficiency, with per-step badges and tooltips in **By Step** and isolated mainline aggregation in multi-agent/swarm sessions.

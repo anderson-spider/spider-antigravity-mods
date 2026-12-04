@@ -1275,7 +1275,8 @@ test('SessionHealthWidget renders cache attribution, collapse banner, active tim
       idleOrWaitGap: 1,
       activeSlowGap: 3,
       asyncWakeupFast: 0,
-      prefixOrReplicaMiss: 2,
+      prefixInvalidation: 1,
+      replicaMiss: 1,
       compactionResets: 1,
       contextDilutionTurns: 0,
       sustainedCollapse: { runs: 1, turns: 4, maxStreak: 4, activeStreak: 3 },
@@ -1343,6 +1344,11 @@ test('SessionHealthWidget renders cache attribution, collapse banner, active tim
   assert.match(widgetInst.el.textContent, /1-tool turns: 88%/);
   assert.equal(widgetInst.refs.findingsListEl.children.length, 2);
   assert.match(widgetInst.refs.findingsListEl.textContent, /Slow active gap/);
+  const enChips = widgetInst.refs.reasonChipsEl.children;
+  const enPrefixChip = enChips.find((c) => c.textContent.includes('Prefix'));
+  const enReplicaChip = enChips.find((c) => c.textContent.includes('Replica'));
+  assert.ok(enPrefixChip && enPrefixChip.classList.contains('is-danger'));
+  assert.ok(enReplicaChip && enReplicaChip.classList.contains('is-info'));
 
   // Switch to pt-BR and confirm localization updates
   setI18nLanguage('pt-BR');
@@ -1358,6 +1364,11 @@ test('SessionHealthWidget renders cache attribution, collapse banner, active tim
   assert.equal(widgetInst.refs.statusPillEl.textContent, 'Degradada');
   assert.match(widgetInst.refs.collapseBannerEl.textContent, /Colapso de cache ativo: 3/);
   assert.match(widgetInst.el.textContent, /Saúde da sessão/);
+  const ptChips = widgetInst.refs.reasonChipsEl.children;
+  const ptPrefixChip = ptChips.find((c) => c.textContent.includes('Prefixo'));
+  const ptReplicaChip = ptChips.find((c) => c.textContent.includes('Réplica'));
+  assert.ok(ptPrefixChip && ptPrefixChip.classList.contains('is-danger'));
+  assert.ok(ptReplicaChip && ptReplicaChip.classList.contains('is-info'));
   host.destroy();
 
   // Standalone SessionHealthWidget handles empty data gracefully
@@ -1416,10 +1427,35 @@ test('StepTableWidget renders cache-miss reason badges + >60s gap tooltip and is
     isOver60sGap: false,
     toolCallCount: 3,
   };
+  const stepReplicaMiss = {
+    stepIndex: 3,
+    inputTokens: 70000,
+    cacheReadTokens: 0,
+    cacheHitPct: 0,
+    cacheMissReason: 'replica_miss',
+    gapSec: 1.2,
+    isOver60sGap: false,
+    toolCallCount: 1,
+  };
+  const stepPrefixInvalidation = {
+    stepIndex: 2,
+    inputTokens: 50000,
+    cacheReadTokens: 15000,
+    cacheHitPct: 23.1,
+    cacheMissReason: 'prefix_invalidation',
+    gapSec: 0.8,
+    isOver60sGap: false,
+    toolCallCount: 1,
+  };
 
-  stepTable.refs.renderStepTable([stepWithMiss, stepClean], 'conv-cache-badge', cols, 'en-US');
+  stepTable.refs.renderStepTable(
+    [stepWithMiss, stepClean, stepReplicaMiss, stepPrefixInvalidation],
+    'conv-cache-badge',
+    cols,
+    'en-US'
+  );
   const rows = stepTable.refs.stepsTbody.children;
-  assert.equal(rows.length, 2);
+  assert.equal(rows.length, 4);
 
   const missCell = rows[0].children[1];
   const missBadge = missCell.querySelector('.step-cache-reason-badge');
@@ -1435,13 +1471,32 @@ test('StepTableWidget renders cache-miss reason badges + >60s gap tooltip and is
   const cleanBadge = cleanCell.querySelector('.step-cache-reason-badge');
   assert.equal(cleanBadge.hasAttribute('hidden'), true);
   assert.equal(cleanCell.classList.contains('has-gap-over-60s'), false);
+
+  const replicaCell = rows[2].children[1];
+  const replicaBadge = replicaCell.querySelector('.step-cache-reason-badge');
+  assert.equal(replicaBadge.hasAttribute('hidden'), false);
+  assert.equal(replicaBadge.textContent, 'Replica');
+  assert.equal(replicaBadge.classList.contains('is-info'), true);
+  assert.equal(replicaBadge.classList.contains('is-danger'), false);
+
+  const prefixCell = rows[3].children[1];
+  const prefixBadge = prefixCell.querySelector('.step-cache-reason-badge');
+  assert.equal(prefixBadge.hasAttribute('hidden'), false);
+  assert.equal(prefixBadge.textContent, 'Prefix');
+  assert.equal(prefixBadge.classList.contains('is-danger'), true);
   stepTable.destroy();
 
   // isEquivalentTelemetry compares sessionHealth and new step diagnostic fields
   const baseTel = {
     activeConversation: {
       cascadeId: 'c1',
-      sessionHealth: { status: 'healthy', evaluatedSteps: 5, cacheHitPct: 90, findings: [] },
+      sessionHealth: {
+        status: 'healthy',
+        evaluatedSteps: 5,
+        cacheHitPct: 90,
+        cacheMissAttribution: { prefixInvalidation: 0, replicaMiss: 1 },
+        findings: [],
+      },
       recentSteps: [{ stepIndex: 1, cacheHitPct: 90, cacheMissReason: null, gapSec: 10, isOver60sGap: false, toolCallCount: 1 }],
     },
   };
@@ -1450,6 +1505,14 @@ test('StepTableWidget renders cache-miss reason badges + >60s gap tooltip and is
   const diffHealth = structuredClone(baseTel);
   diffHealth.activeConversation.sessionHealth.status = 'warn';
   assert.equal(isEquivalentTelemetry(baseTel, diffHealth), false);
+
+  const diffPrefixCount = structuredClone(baseTel);
+  diffPrefixCount.activeConversation.sessionHealth.cacheMissAttribution.prefixInvalidation = 1;
+  assert.equal(isEquivalentTelemetry(baseTel, diffPrefixCount), false);
+
+  const diffReplicaCount = structuredClone(baseTel);
+  diffReplicaCount.activeConversation.sessionHealth.cacheMissAttribution.replicaMiss = 2;
+  assert.equal(isEquivalentTelemetry(baseTel, diffReplicaCount), false);
 
   const diffMiss = structuredClone(baseTel);
   diffMiss.activeConversation.recentSteps[0].cacheMissReason = 'model_switch';

@@ -161,7 +161,8 @@ const REASON_LABELS = Object.freeze([
   ['idleOrWaitGap', 'idle_or_wait_gap'],
   ['activeSlowGap', 'active_slow_gap'],
   ['asyncWakeupFast', 'async_wakeup_fast'],
-  ['prefixOrReplicaMiss', 'prefix_or_replica_miss'],
+  ['prefixInvalidation', 'prefix_invalidation'],
+  ['replicaMiss', 'replica_miss'],
   ['compactionResets', 'compaction'],
   ['contextDilutionTurns', 'context_dilution'],
 ]);

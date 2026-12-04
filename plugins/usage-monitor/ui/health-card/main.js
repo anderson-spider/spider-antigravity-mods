@@ -69,7 +69,8 @@ const COPY = Object.freeze({
       idle_or_wait_gap: 'Idle / wait gap',
       active_slow_gap: 'Slow active gap',
       async_wakeup_fast: 'Async wakeup',
-      prefix_or_replica_miss: 'Prefix / replica miss',
+      prefix_invalidation: 'Prefix invalidation',
+      replica_miss: 'Likely replica miss',
       context_dilution: 'Context dilution',
       compaction: 'Compaction reset',
     },
@@ -78,6 +79,10 @@ const COPY = Object.freeze({
         'Sustained cache collapse: {runs} run(s), {turns} turns (max {maxStreak}×, active {activeStreak}×)',
       high_cache_miss_rate:
         'High cache miss rate: {missPct}% ({misses}/{eligible}), top cause: {topReason}',
+      prefix_invalidation:
+        'Repeated prefix invalidation: {count} turns (partial break or consecutive misses)',
+      elevated_replica_misses:
+        'Elevated replica misses: {count}/{eligible} ({missPct}%)',
       active_slow_gaps:
         'Frequent active gaps >60s: {gapsOver60s}/{activeGapsTotal} ({over60sGapPct}%)',
       multimodal_high_context:
@@ -133,7 +138,8 @@ const COPY = Object.freeze({
       idle_or_wait_gap: 'Pausa ociosa / espera',
       active_slow_gap: 'Intervalo ativo lento',
       async_wakeup_fast: 'Despertar assíncrono',
-      prefix_or_replica_miss: 'Prefixo / réplica',
+      prefix_invalidation: 'Invalidação de prefixo',
+      replica_miss: 'Provável réplica',
       context_dilution: 'Diluição de contexto',
       compaction: 'Compactação',
     },
@@ -142,6 +148,10 @@ const COPY = Object.freeze({
         'Colapso contínuo de cache: {runs} ocorrência(s), {turns} turnos (máx {maxStreak}×, ativo {activeStreak}×)',
       high_cache_miss_rate:
         'Alta taxa de perda de cache: {missPct}% ({misses}/{eligible}), causa principal: {topReason}',
+      prefix_invalidation:
+        'Invalidação repetida de prefixo: {count} turnos (quebra parcial ou perdas consecutivas)',
+      elevated_replica_misses:
+        'Trocas de réplica elevadas: {count}/{eligible} ({missPct}%)',
       active_slow_gaps:
         'Pausas ativas >60s frequentes: {gapsOver60s}/{activeGapsTotal} ({over60sGapPct}%)',
       multimodal_high_context:
@@ -163,7 +173,8 @@ const REASON_DEFS = Object.freeze([
   { field: 'idleOrWaitGap', key: 'idle_or_wait_gap', tone: 'warn' },
   { field: 'activeSlowGap', key: 'active_slow_gap', tone: 'danger' },
   { field: 'asyncWakeupFast', key: 'async_wakeup_fast', tone: 'info' },
-  { field: 'prefixOrReplicaMiss', key: 'prefix_or_replica_miss', tone: 'danger' },
+  { field: 'prefixInvalidation', key: 'prefix_invalidation', tone: 'danger' },
+  { field: 'replicaMiss', key: 'replica_miss', tone: 'info' },
   { field: 'compactionResets', key: 'compaction', tone: 'info' },
   { field: 'contextDilutionTurns', key: 'context_dilution', tone: 'warn' },
 ]);

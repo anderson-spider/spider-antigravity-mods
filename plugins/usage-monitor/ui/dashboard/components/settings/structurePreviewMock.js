@@ -234,7 +234,8 @@ export function buildStructurePreviewTelemetry(baseSettings = {}, draftOverrides
       idleOrWaitGap: 1,
       activeSlowGap: 1,
       asyncWakeupFast: 0,
-      prefixOrReplicaMiss: 0,
+      prefixInvalidation: 0,
+      replicaMiss: 0,
       compactionResets: 1,
       contextDilutionTurns: 0,
       sustainedCollapse: {
