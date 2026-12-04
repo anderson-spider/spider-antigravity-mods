@@ -23,7 +23,7 @@ const DEFAULT_REPO = 'anderson-spider/spider-antigravity-mods';
 const DEFAULT_PLUGINS_DIR = join(DEFAULT_ROOT, 'plugins');
 const DEFAULT_SITE_DIR = join(DEFAULT_ROOT, 'site');
 const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
-const SHOWCASE_ORDER = ['usage-monitor', 'gitlab', 'claude-agent', 'sonarqube'];
+const SHOWCASE_ORDER = ['usage-monitor', 'gitlab', 'claude-agent', 'sonarqube', 'tailscale'];
 
 const CURATED_EDITORIAL = {
   'usage-monitor': {
@@ -111,6 +111,25 @@ const CURATED_EDITORIAL = {
         { name: 'sonarqube_rule', purpose: 'Rule description with compliant and noncompliant examples' },
         { name: 'sonarqube_hotspots', purpose: 'Security hotspots filtered by review status' },
         { name: 'sonarqube_branches', purpose: 'Analyzed branches and pull requests with gate status' },
+      ],
+    },
+  },
+  tailscale: {
+    headline: 'Tailnet control plane via API v2',
+    summary:
+      'Inspect devices, subnet routes, exit nodes, MagicDNS, auth keys, webhooks, and HuJSON ACL policies over Tailscale API v2.',
+    surfacesLabel: '2 MCP tools',
+    highlights: [
+      'Supports both API access tokens and OAuth trust credentials with in-memory token caching and automatic 401 refresh.',
+      'Strips secret fields on reads, masks configured credentials across outputs, and blocks whole-tailnet deletion.',
+      'Supports HuJSON comments and ETag/If-Match optimistic concurrency for safe ACL policy updates.',
+    ],
+    schematic: {
+      title: 'Tailscale API v2 MCP tools',
+      endpoint: 'https://api.tailscale.com/api/v2 · tailnet -',
+      tools: [
+        { name: 'tailscale_get', purpose: 'Read devices, ACLs, DNS, keys, and routes with secret redaction and field filtering' },
+        { name: 'tailscale_write', purpose: 'Update ACLs (HuJSON + If-Match), routes, tags, keys, and webhooks after confirmation' },
       ],
     },
   },
