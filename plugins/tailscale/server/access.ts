@@ -1,6 +1,6 @@
 // Tailscale credential parsing, OAuth client_credentials token exchange/caching, and secret masking.
-// Accepts either a static API access token (`tskey-api-...`) or an OAuth trust credential (`clientId:tskey-client-...`)
-// in a single `TAILSCALE_API_KEY` variable.
+// Accepts either a static API access token (`tskey-api-...`), a bare OAuth client secret
+// (`tskey-client-<clientId>-<secret>`), or an explicit `clientId:tskey-client-...` pair in `TAILSCALE_API_KEY`.
 
 export const ENV_NAME = 'TAILSCALE_API_KEY'
 export const OAUTH_TOKEN_URL = 'https://api.tailscale.com/api/v2/oauth/token'
@@ -36,15 +36,18 @@ export type TokenProvider = {
 /** User-facing setup instructions per refusal reason; never echoes credential values. */
 export const OFF_TEXT: Record<Off, string> = {
   'no-key':
-    'TAILSCALE_API_KEY is not set. Configure TAILSCALE_API_KEY in Antigravity plugin settings (/plugin or Customizations) with an API access token (tskey-api-...) or an OAuth credential (clientId:tskey-client-...), or export TAILSCALE_API_KEY in your environment and reload MCP.',
+    'TAILSCALE_API_KEY is not set. Configure TAILSCALE_API_KEY in Antigravity plugin settings (/plugin or Customizations) with an API access token (tskey-api-...) or an OAuth client secret (tskey-client-..., or clientId:tskey-client-...), or export TAILSCALE_API_KEY in your environment and reload MCP.',
   'bad-key':
-    'TAILSCALE_API_KEY is not a valid credential. Set an API access token (tskey-api-...) or an OAuth credential (clientId:tskey-client-...) with printable ASCII characters and no spaces, then reload MCP.',
+    'TAILSCALE_API_KEY is not a valid credential. Set an API access token (tskey-api-...) or an OAuth client secret (tskey-client-..., or clientId:tskey-client-...) with printable ASCII characters and no spaces, then reload MCP.',
   'oauth-missing-id':
-    'TAILSCALE_API_KEY looks like an OAuth client secret (tskey-client-...) without a client ID. Set it as clientId:tskey-client-... in Antigravity plugin settings (/plugin or Customizations) and reload MCP.',
+    'TAILSCALE_API_KEY starts with tskey-client- but does not include an embedded client ID (tskey-client-<clientId>-<secret>). Paste the full OAuth client secret or set clientId:tskey-client-... in Antigravity plugin settings (/plugin or Customizations) and reload MCP.',
 }
 
 /** Printable ASCII without whitespace so Authorization and form payloads cannot be broken by pasted content. */
 const CREDENTIAL_SHAPE = /^[\x21-\x7e]{1,512}$/
+
+/** Tailscale OAuth client secrets embed the client ID as `tskey-client-<clientId>-<secret>`. */
+const OAUTH_SECRET_PATTERN = /^tskey-client-([^-:]+)-([^:]+)$/
 
 /** Unexpanded Antigravity variable placeholder (for example `${TAILSCALE_API_KEY}`). */
 const UNEXPANDED_PLACEHOLDER = /^\$\{[A-Z0-9_]+\}$/
@@ -57,7 +60,13 @@ export function parseCredential(value: unknown): ParsedCredential {
   const trimmed = value.trim()
   if (!trimmed || UNEXPANDED_PLACEHOLDER.test(trimmed)) return { off: 'no-key' }
   if (!CREDENTIAL_SHAPE.test(trimmed)) return { off: 'bad-key' }
-  if (trimmed.startsWith('tskey-client-')) return { off: 'oauth-missing-id' }
+  if (trimmed.startsWith('tskey-client-')) {
+    const match = OAUTH_SECRET_PATTERN.exec(trimmed)
+    if (match?.[1]) {
+      return { credential: { kind: 'oauth', clientId: match[1], clientSecret: trimmed } }
+    }
+    return { off: 'oauth-missing-id' }
+  }
 
   const colon = trimmed.indexOf(':')
   if (colon !== -1) {

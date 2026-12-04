@@ -12,7 +12,7 @@
         {
           "name": "TAILSCALE_API_KEY",
           "title": "Tailscale API Key or OAuth Credential",
-          "description": "API access token (tskey-api-...) from Settings > Keys, or OAuth trust credential as clientId:tskey-client-... from Settings > Trust credentials.",
+          "description": "API access token (tskey-api-...) from Settings > Keys, or OAuth client secret (tskey-client-..., or clientId:tskey-client-...) from Settings > Trust credentials.",
           "link": "https://login.tailscale.com/admin/settings/keys"
         }
       ]

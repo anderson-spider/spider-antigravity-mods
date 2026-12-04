@@ -24,8 +24,17 @@ test('parseCredential accepts API keys and rejects missing, placeholder, and mal
   })
 })
 
-test('parseCredential parses clientId:tskey-client-... and flags missing clientId or bad colon pairs', () => {
-  assert.deepEqual(parseCredential('tskey-client-example-123'), { off: 'oauth-missing-id' })
+test('parseCredential extracts embedded OAuth clientId, supports explicit clientId:secret, and rejects malformed values', () => {
+  assert.deepEqual(parseCredential('tskey-client-kExampleCNTRL-secret123'), {
+    credential: {
+      kind: 'oauth',
+      clientId: 'kExampleCNTRL',
+      clientSecret: 'tskey-client-kExampleCNTRL-secret123',
+    },
+  })
+  assert.deepEqual(parseCredential('tskey-client-only'), { off: 'oauth-missing-id' })
+  assert.deepEqual(parseCredential('tskey-client--secret'), { off: 'oauth-missing-id' })
+  assert.deepEqual(parseCredential('tskey-client-kExampleCNTRL-'), { off: 'oauth-missing-id' })
   assert.deepEqual(parseCredential(':tskey-client-example-123'), { off: 'bad-key' })
   assert.deepEqual(parseCredential('kExampleCNTRL:not-oauth'), { off: 'bad-key' })
   assert.deepEqual(parseCredential('kExampleCNTRL:tskey-client-a:b'), { off: 'bad-key' })
@@ -36,6 +45,22 @@ test('parseCredential parses clientId:tskey-client-... and flags missing clientI
       clientSecret: 'tskey-client-example-123',
     },
   })
+})
+
+test('createTokenProvider auto-extracts client_id from bare tskey-client secrets during OAuth exchange', async () => {
+  let seenBody: string | undefined
+  const provider = createTokenProvider('tskey-client-kAutoCNTRL-secret1', async (url, init) => {
+    assert.equal(url, OAUTH_TOKEN_URL)
+    seenBody = init.body
+    return { status: 200, ok: true, text: JSON.stringify({ access_token: 'tskey-api-auto-1', expires_in: 3600 }) }
+  })
+  assert.equal(provider.isOAuth, true)
+  const res = await provider.getToken()
+  assert.equal(res.token, 'tskey-api-auto-1')
+  const params = new URLSearchParams(seenBody)
+  assert.equal(params.get('client_id'), 'kAutoCNTRL')
+  assert.equal(params.get('client_secret'), 'tskey-client-kAutoCNTRL-secret1')
+  assert.equal(params.get('grant_type'), 'client_credentials')
 })
 
 test('maskSecrets masks raw, URL-encoded, and HTTP Basic variants', () => {

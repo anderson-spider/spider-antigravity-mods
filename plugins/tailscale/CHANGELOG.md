@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.1
+
+### Features
+
+- Automatically extract `client_id` from bare `tskey-client-<clientId>-<secret>` OAuth client secrets pasted into `TAILSCALE_API_KEY` (while keeping explicit `clientId:tskey-client-...` support).
+
 ## 0.1.0
 
 ### Features
