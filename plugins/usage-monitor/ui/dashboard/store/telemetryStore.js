@@ -362,7 +362,8 @@ function isEquivalentSessionHealth(a, b) {
       aa.idleOrWaitGap !== ba.idleOrWaitGap ||
       aa.activeSlowGap !== ba.activeSlowGap ||
       aa.asyncWakeupFast !== ba.asyncWakeupFast ||
-      aa.prefixOrReplicaMiss !== ba.prefixOrReplicaMiss ||
+      aa.prefixInvalidation !== ba.prefixInvalidation ||
+      aa.replicaMiss !== ba.replicaMiss ||
       aa.compactionResets !== ba.compactionResets ||
       aa.contextDilutionTurns !== ba.contextDilutionTurns ||
       aa.sustainedCollapse?.runs !== ba.sustainedCollapse?.runs ||

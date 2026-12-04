@@ -174,7 +174,7 @@ test('extractModelSteps keeps MEASUREMENT_VERSION=4 and extracts toolCallCount, 
   assert.equal(steps[4].hadSystemMessageBetween, false);
 });
 
-test('analyzeSessionHealth classifies all 9 CacheMissReason categories, sustained collapse, timing, gaps > 60s, and hygiene', () => {
+test('analyzeSessionHealth classifies CacheMissReason categories, sustained collapse, timing, gaps > 60s, and hygiene', () => {
   const t0 = Date.parse('2026-11-20T10:00:00Z');
   const steps = [
     // Step 0: baseline 20k prompt, media turn
@@ -193,7 +193,7 @@ test('analyzeSessionHealth classifies all 9 CacheMissReason categories, sustaine
     makeStep({ stepIndex: 6, createdAtMs: t0 + 200_000, modelKey: 'MODEL_PLACEHOLDER_M42', inputTokens: 20000, cacheReadTokens: 2000, hasToolCalls: false, toolCallCount: 0 }),
     // Step 7: async_wakeup_fast (!prevHadCalls && hadSystemMessageBetween, <60s) (streak 6)
     makeStep({ stepIndex: 7, createdAtMs: t0 + 215_000, modelKey: 'MODEL_PLACEHOLDER_M42', inputTokens: 20000, cacheReadTokens: 2000, hadSystemMessageBetween: true, toolCallCount: 1 }),
-    // Step 8: prefix_or_replica_miss (streak 7)
+    // Step 8: prefix_invalidation (partial mid-prompt break with cacheReadTokens > 0) (streak 7)
     makeStep({ stepIndex: 8, createdAtMs: t0 + 225_000, modelKey: 'MODEL_PLACEHOLDER_M42', inputTokens: 20000, cacheReadTokens: 2000, toolCallCount: 1 }),
     // Step 9: context_dilution (prev=22k, cur=60k, cache=18k -> hitRate=30% < 50%, retained=18k/22k=81.8% >= 75%) -> flushes streak of 7!
     makeStep({ stepIndex: 9, createdAtMs: t0 + 235_000, modelKey: 'MODEL_PLACEHOLDER_M42', inputTokens: 42000, cacheReadTokens: 18000, toolCallCount: 1 }),
@@ -218,7 +218,8 @@ test('analyzeSessionHealth classifies all 9 CacheMissReason categories, sustaine
   assert.equal(attr.activeSlowGap, 1);
   assert.equal(attr.idleOrWaitGap, 1);
   assert.equal(attr.asyncWakeupFast, 1);
-  assert.equal(attr.prefixOrReplicaMiss, 1);
+  assert.equal(attr.prefixInvalidation, 1);
+  assert.equal(attr.replicaMiss, 0);
   assert.equal(attr.total, 7);
   assert.equal(attr.contextDilutionTurns, 1);
   assert.equal(attr.compactionResets, 2); // explicit step 11 + implicit step 13
@@ -238,7 +239,7 @@ test('analyzeSessionHealth classifies all 9 CacheMissReason categories, sustaine
   assert.equal(health.stepDiagnosticsByIndex[6].cacheMissReason, 'idle_or_wait_gap');
   assert.equal(health.stepDiagnosticsByIndex[6].isOver60sGap, false);
   assert.equal(health.stepDiagnosticsByIndex[7].cacheMissReason, 'async_wakeup_fast');
-  assert.equal(health.stepDiagnosticsByIndex[8].cacheMissReason, 'prefix_or_replica_miss');
+  assert.equal(health.stepDiagnosticsByIndex[8].cacheMissReason, 'prefix_invalidation');
   assert.equal(health.stepDiagnosticsByIndex[9].cacheMissReason, 'context_dilution');
   assert.equal(health.stepDiagnosticsByIndex[11].cacheMissReason, 'compaction');
   assert.equal(health.stepDiagnosticsByIndex[12].cacheMissReason, null);
@@ -448,6 +449,128 @@ test('mergeAgentSessionHealths sums totals, takes max streaks, and excludes side
   assert.equal(speedReasonErrHealth.cacheMissAttribution.errorRetry, 2);
   assert.equal(speedReasonErrHealth.stepDiagnosticsByIndex[2].cacheMissReason, 'error_retry');
   assert.equal(speedReasonErrHealth.stepDiagnosticsByIndex[3].cacheMissReason, 'error_retry');
+});
+
+test('analyzeSessionHealth separates isolated replica_miss from prefix_invalidation and calibrates warn findings', () => {
+  const t0 = Date.parse('2026-11-20T16:00:00Z');
+
+  // 1. Long healthy session with 2 non-consecutive 0%-cache replica misses stays healthy with no findings
+  const healthyLongSteps = [
+    makeStep({ stepIndex: 0, createdAtMs: t0, inputTokens: 20_000, cacheReadTokens: 0 }),
+  ];
+  for (let i = 1; i <= 25; i++) {
+    const isReplicaMiss = i === 5 || i === 18;
+    healthyLongSteps.push(
+      makeStep({
+        stepIndex: i,
+        createdAtMs: t0 + i * 5_000,
+        inputTokens: isReplicaMiss ? 22_000 : 2_000,
+        cacheReadTokens: isReplicaMiss ? 0 : 20_000,
+      })
+    );
+  }
+  const healthyLong = analyzeSessionHealth(healthyLongSteps);
+  assert.equal(healthyLong.status, 'healthy');
+  assert.equal(healthyLong.cacheMissAttribution.replicaMiss, 2);
+  assert.equal(healthyLong.cacheMissAttribution.prefixInvalidation, 0);
+  assert.equal(healthyLong.stepDiagnosticsByIndex[5].cacheMissReason, 'replica_miss');
+  assert.equal(healthyLong.stepDiagnosticsByIndex[18].cacheMissReason, 'replica_miss');
+  assert.deepEqual(healthyLong.findings, []);
+
+  // 2. Elevated isolated replica misses (>= 3 and >= 5% across >= 10 eligible transitions, < 20% miss ratio) triggers warn + finding
+  const elevatedReplicaSteps = [
+    makeStep({ stepIndex: 0, createdAtMs: t0, inputTokens: 20_000, cacheReadTokens: 0 }),
+  ];
+  for (let i = 1; i <= 25; i++) {
+    const isReplicaMiss = i === 4 || i === 12 || i === 20;
+    elevatedReplicaSteps.push(
+      makeStep({
+        stepIndex: i,
+        createdAtMs: t0 + i * 5_000,
+        inputTokens: isReplicaMiss ? 22_000 : 2_000,
+        cacheReadTokens: isReplicaMiss ? 0 : 20_000,
+      })
+    );
+  }
+  const elevatedReplica = analyzeSessionHealth(elevatedReplicaSteps);
+  assert.equal(elevatedReplica.status, 'warn');
+  assert.equal(elevatedReplica.cacheMissAttribution.replicaMiss, 3);
+  assert.equal(elevatedReplica.cacheMissAttribution.prefixInvalidation, 0);
+  assert.ok(
+    elevatedReplica.findings.some(
+      (f) => f.code === 'elevated_replica_misses' && f.severity === 'warn' && f.params.count === 3
+    )
+  );
+
+  // 3. Isolated partial cache miss (cacheReadTokens > 0) classifies immediately as prefix_invalidation
+  const partialBreak = analyzeSessionHealth([
+    makeStep({ stepIndex: 0, createdAtMs: t0, inputTokens: 40_000, cacheReadTokens: 0 }),
+    makeStep({ stepIndex: 1, createdAtMs: t0 + 5_000, inputTokens: 35_000, cacheReadTokens: 10_000 }),
+    makeStep({ stepIndex: 2, createdAtMs: t0 + 10_000, inputTokens: 2_000, cacheReadTokens: 45_000 }),
+  ]);
+  assert.equal(partialBreak.cacheMissAttribution.prefixInvalidation, 1);
+  assert.equal(partialBreak.cacheMissAttribution.replicaMiss, 0);
+  assert.equal(partialBreak.stepDiagnosticsByIndex[1].cacheMissReason, 'prefix_invalidation');
+
+  // 4. Two consecutive 0%-cache fallback misses retroactively upgrade first step to prefix_invalidation and trigger warn + finding
+  const consecSteps = [
+    makeStep({ stepIndex: 0, createdAtMs: t0, inputTokens: 20_000, cacheReadTokens: 0 }),
+  ];
+  for (let i = 1; i <= 15; i++) {
+    const isConsecMiss = i === 6 || i === 7;
+    consecSteps.push(
+      makeStep({
+        stepIndex: i,
+        createdAtMs: t0 + i * 5_000,
+        inputTokens: isConsecMiss ? 22_000 : 2_000,
+        cacheReadTokens: isConsecMiss ? 0 : 20_000,
+      })
+    );
+  }
+  const consecHealth = analyzeSessionHealth(consecSteps);
+  assert.equal(consecHealth.status, 'warn');
+  assert.equal(consecHealth.cacheMissAttribution.replicaMiss, 0);
+  assert.equal(consecHealth.cacheMissAttribution.prefixInvalidation, 2);
+  assert.equal(consecHealth.stepDiagnosticsByIndex[6].cacheMissReason, 'prefix_invalidation');
+  assert.equal(consecHealth.stepDiagnosticsByIndex[7].cacheMissReason, 'prefix_invalidation');
+  assert.ok(
+    consecHealth.findings.some(
+      (f) => f.code === 'prefix_invalidation' && f.severity === 'warn' && f.params.count === 2
+    )
+  );
+
+  // 5. Explicit error_retry followed by a single 0%-cache fallback miss must keep the fallback as replica_miss
+  const explicitThenReplica = analyzeSessionHealth([
+    makeStep({ stepIndex: 0, createdAtMs: t0, inputTokens: 20_000, cacheReadTokens: 0 }),
+    makeStep({ stepIndex: 1, createdAtMs: t0 + 2_000, inputTokens: 0, cacheReadTokens: 0, outputTokens: 0, speedReason: 'error' }),
+    makeStep({ stepIndex: 2, createdAtMs: t0 + 5_000, inputTokens: 22_000, cacheReadTokens: 0 }),
+    makeStep({ stepIndex: 3, createdAtMs: t0 + 10_000, inputTokens: 24_000, cacheReadTokens: 0 }),
+    makeStep({ stepIndex: 4, createdAtMs: t0 + 15_000, inputTokens: 2_000, cacheReadTokens: 24_000 }),
+  ]);
+  assert.equal(explicitThenReplica.cacheMissAttribution.errorRetry, 1);
+  assert.equal(explicitThenReplica.cacheMissAttribution.replicaMiss, 1);
+  assert.equal(explicitThenReplica.cacheMissAttribution.prefixInvalidation, 0);
+  assert.equal(explicitThenReplica.stepDiagnosticsByIndex[2].cacheMissReason, 'error_retry');
+  assert.equal(explicitThenReplica.stepDiagnosticsByIndex[3].cacheMissReason, 'replica_miss');
+
+  // 6. mergeAgentSessionHealths sums prefixInvalidation/replicaMiss and handles legacy prefixOrReplicaMiss payloads
+  const mergedWithLegacy = mergeAgentSessionHealths([
+    partialBreak,
+    {
+      evaluatedSteps: 5,
+      cacheHitPct: 80,
+      cacheMissAttribution: {
+        total: 2,
+        eligibleTransitions: 4,
+        prefixOrReplicaMiss: 2,
+      },
+      timing: {},
+      hygiene: {},
+    },
+  ]);
+  assert.equal(mergedWithLegacy.cacheMissAttribution.prefixInvalidation, 1);
+  assert.equal(mergedWithLegacy.cacheMissAttribution.replicaMiss, 2);
+  assert.equal(mergedWithLegacy.cacheMissAttribution.total, 3);
 });
 
 test('settingsSchemaVersion v1->v2 one-time migration inserts session_health once and respects v2 user removal', () => {

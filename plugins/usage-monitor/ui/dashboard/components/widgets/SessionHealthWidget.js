@@ -27,7 +27,8 @@ const REASON_BREAKDOWN_DEFS = Object.freeze([
   { field: 'idleOrWaitGap', key: 'idle_or_wait_gap', tone: 'warn' },
   { field: 'activeSlowGap', key: 'active_slow_gap', tone: 'danger' },
   { field: 'asyncWakeupFast', key: 'async_wakeup_fast', tone: 'info' },
-  { field: 'prefixOrReplicaMiss', key: 'prefix_or_replica_miss', tone: 'danger' },
+  { field: 'prefixInvalidation', key: 'prefix_invalidation', tone: 'danger' },
+  { field: 'replicaMiss', key: 'replica_miss', tone: 'info' },
   { field: 'compactionResets', key: 'compaction', tone: 'info' },
   { field: 'contextDilutionTurns', key: 'context_dilution', tone: 'warn' },
 ]);

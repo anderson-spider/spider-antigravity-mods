@@ -20,6 +20,9 @@ const CRITICAL_MULTIMODAL_CONTEXT_THRESHOLD = 180_000;
 const MAX_STEP_STAGE_SEC = 600;
 const MAX_ACTIVE_GAP_SEC = 3600;
 const SLOW_GAP_THRESHOLD_SEC = 60;
+const REPLICA_MISS_WARN_MIN_COUNT = 3;
+const REPLICA_MISS_WARN_MIN_ELIGIBLE = 10;
+const REPLICA_MISS_WARN_MIN_RATIO = 0.05;
 
 const MISS_REASON_PRIORITY = Object.freeze([
   ['plan_mode_switch', 'planModeSwitch'],
@@ -28,7 +31,8 @@ const MISS_REASON_PRIORITY = Object.freeze([
   ['active_slow_gap', 'activeSlowGap'],
   ['idle_or_wait_gap', 'idleOrWaitGap'],
   ['async_wakeup_fast', 'asyncWakeupFast'],
-  ['prefix_or_replica_miss', 'prefixOrReplicaMiss'],
+  ['prefix_invalidation', 'prefixInvalidation'],
+  ['replica_miss', 'replicaMiss'],
 ]);
 
 const SEVERITY_ORDER = Object.freeze({
@@ -51,7 +55,7 @@ function resolveComparableModelKey(step) {
 }
 
 function pickTopMissReason(attr) {
-  let topReason = 'prefix_or_replica_miss';
+  let topReason = 'replica_miss';
   let bestCount = 0;
   for (const [reasonKey, fieldName] of MISS_REASON_PRIORITY) {
     const count = Number(attr[fieldName] || 0);
@@ -79,7 +83,8 @@ function finalizeHealthSummary(acc, stepDiagnosticsByIndex) {
     acc.idleOrWaitGap +
     acc.activeSlowGap +
     acc.asyncWakeupFast +
-    acc.prefixOrReplicaMiss;
+    acc.prefixInvalidation +
+    acc.replicaMiss;
 
   const cacheMissAttribution = {
     total: missTotal,
@@ -90,7 +95,8 @@ function finalizeHealthSummary(acc, stepDiagnosticsByIndex) {
     idleOrWaitGap: acc.idleOrWaitGap,
     activeSlowGap: acc.activeSlowGap,
     asyncWakeupFast: acc.asyncWakeupFast,
-    prefixOrReplicaMiss: acc.prefixOrReplicaMiss,
+    prefixInvalidation: acc.prefixInvalidation,
+    replicaMiss: acc.replicaMiss,
     compactionResets: acc.compactionResets,
     contextDilutionTurns: acc.contextDilutionTurns,
     sustainedCollapse: {
@@ -151,6 +157,12 @@ function finalizeHealthSummary(acc, stepDiagnosticsByIndex) {
   const missRatio =
     acc.eligibleTransitions > 0 ? missTotal / acc.eligibleTransitions : 0;
   const missPct = round1(missRatio * 100);
+  const replicaMissRatio =
+    acc.eligibleTransitions > 0 ? acc.replicaMiss / acc.eligibleTransitions : 0;
+  const hasElevatedReplicaMisses =
+    acc.replicaMiss >= REPLICA_MISS_WARN_MIN_COUNT &&
+    acc.eligibleTransitions >= REPLICA_MISS_WARN_MIN_ELIGIBLE &&
+    replicaMissRatio >= REPLICA_MISS_WARN_MIN_RATIO;
 
   const isDegraded =
     acc.collapseRuns >= 1 ||
@@ -163,7 +175,8 @@ function finalizeHealthSummary(acc, stepDiagnosticsByIndex) {
     !isDegraded &&
     (acc.maxStreak === 2 ||
       acc.activeSlowGap >= 1 ||
-      acc.prefixOrReplicaMiss >= 2 ||
+      acc.prefixInvalidation >= 2 ||
+      hasElevatedReplicaMisses ||
       (acc.eligibleTransitions >= 3 && missRatio >= 0.2) ||
       acc.gapsOver60s >= 2 ||
       (acc.activeGapsTotal >= 4 && over60sGapPct >= 10) ||
@@ -208,6 +221,28 @@ function finalizeHealthSummary(acc, stepDiagnosticsByIndex) {
         eligible: acc.eligibleTransitions,
         missPct,
         topReason: pickTopMissReason(cacheMissAttribution),
+      },
+    });
+  }
+
+  if (acc.prefixInvalidation >= 2) {
+    findings.push({
+      code: 'prefix_invalidation',
+      severity: 'warn',
+      params: {
+        count: acc.prefixInvalidation,
+      },
+    });
+  }
+
+  if (hasElevatedReplicaMisses) {
+    findings.push({
+      code: 'elevated_replica_misses',
+      severity: 'warn',
+      params: {
+        count: acc.replicaMiss,
+        eligible: acc.eligibleTransitions,
+        missPct: round1(replicaMissRatio * 100),
       },
     });
   }
@@ -341,7 +376,8 @@ export function analyzeSessionHealth(steps = []) {
   let idleOrWaitGap = 0;
   let activeSlowGap = 0;
   let asyncWakeupFast = 0;
-  let prefixOrReplicaMiss = 0;
+  let prefixInvalidation = 0;
+  let replicaMiss = 0;
   let compactionResets = 0;
   let contextDilutionTurns = 0;
 
@@ -376,6 +412,15 @@ export function analyzeSessionHealth(steps = []) {
   let prevHadBlockingTool = false;
   let prevHadError = false;
   let hasActiveMedia = false;
+  let prevWasFallbackMiss = false;
+  let prevWasIsolatedReplicaMiss = false;
+  let prevReplicaStepIndex = null;
+
+  const resetFallbackState = () => {
+    prevWasFallbackMiss = false;
+    prevWasIsolatedReplicaMiss = false;
+    prevReplicaStepIndex = null;
+  };
 
   const flushStreak = () => {
     if (currentStreak >= 3) {
@@ -420,6 +465,7 @@ export function analyzeSessionHealth(steps = []) {
     if (step.isCompactionStep) {
       compactionResets += 1;
       flushStreak();
+      resetFallbackState();
       prevPromptTok = null;
       hasActiveMedia = false;
       prevHadCalls = false;
@@ -437,6 +483,7 @@ export function analyzeSessionHealth(steps = []) {
     }
 
     if (promptTok <= 0) {
+      resetFallbackState();
       if (stepHasNonCanceledError) {
         prevHadError = true;
       }
@@ -511,6 +558,7 @@ export function analyzeSessionHealth(steps = []) {
       compactionResets += 1;
       cacheMissReason = 'compaction';
       flushStreak();
+      resetFallbackState();
       hasActiveMedia = Boolean(step.isTurnStart && step.turnHasMedia);
     } else if (
       prevPromptTok !== null &&
@@ -528,12 +576,15 @@ export function analyzeSessionHealth(steps = []) {
         if (step.hasPlanModeSwitch) {
           cacheMissReason = 'plan_mode_switch';
           planModeSwitch += 1;
+          resetFallbackState();
         } else if (prevModel && curModel && prevModel !== curModel) {
           cacheMissReason = 'model_switch';
           modelSwitch += 1;
+          resetFallbackState();
         } else if (prevHadError || stepHasNonCanceledError) {
           cacheMissReason = 'error_retry';
           errorRetry += 1;
+          resetFallbackState();
         } else if (gapSec !== null && gapSec >= SLOW_GAP_THRESHOLD_SEC) {
           if (step.isTurnStart || !prevHadCalls || prevHadBlockingTool) {
             cacheMissReason = 'idle_or_wait_gap';
@@ -542,12 +593,35 @@ export function analyzeSessionHealth(steps = []) {
             cacheMissReason = 'active_slow_gap';
             activeSlowGap += 1;
           }
+          resetFallbackState();
         } else if (!prevHadCalls && (step.hadSystemMessageBetween || step.isTurnStart)) {
           cacheMissReason = 'async_wakeup_fast';
           asyncWakeupFast += 1;
+          resetFallbackState();
+        } else if (cacheTok > 0 || prevWasFallbackMiss) {
+          if (prevWasIsolatedReplicaMiss) {
+            replicaMiss = Math.max(0, replicaMiss - 1);
+            prefixInvalidation += 1;
+            if (
+              prevReplicaStepIndex !== null &&
+              stepDiagnosticsByIndex[prevReplicaStepIndex]
+            ) {
+              stepDiagnosticsByIndex[prevReplicaStepIndex].cacheMissReason =
+                'prefix_invalidation';
+            }
+          }
+          cacheMissReason = 'prefix_invalidation';
+          prefixInvalidation += 1;
+          prevWasFallbackMiss = true;
+          prevWasIsolatedReplicaMiss = false;
+          prevReplicaStepIndex = null;
         } else {
-          cacheMissReason = 'prefix_or_replica_miss';
-          prefixOrReplicaMiss += 1;
+          cacheMissReason = 'replica_miss';
+          replicaMiss += 1;
+          prevWasFallbackMiss = true;
+          prevWasIsolatedReplicaMiss = true;
+          prevReplicaStepIndex =
+            step.stepIndex !== undefined && step.stepIndex !== null ? step.stepIndex : null;
         }
         currentStreak += 1;
         if (currentStreak > maxStreak) {
@@ -558,11 +632,15 @@ export function analyzeSessionHealth(steps = []) {
         retainedRatio >= CACHE_MISS_RETAINED_RATIO_THRESHOLD
       ) {
         flushStreak();
+        resetFallbackState();
         contextDilutionTurns += 1;
         cacheMissReason = 'context_dilution';
       } else {
         flushStreak();
+        resetFallbackState();
       }
+    } else {
+      resetFallbackState();
     }
 
     if (promptTok >= HIGH_CONTEXT_THRESHOLD) {
@@ -627,7 +705,8 @@ export function analyzeSessionHealth(steps = []) {
       idleOrWaitGap,
       activeSlowGap,
       asyncWakeupFast,
-      prefixOrReplicaMiss,
+      prefixInvalidation,
+      replicaMiss,
       compactionResets,
       contextDilutionTurns,
       collapseRuns,
@@ -697,7 +776,8 @@ export function mergeAgentSessionHealths(healthSummaries = []) {
     idleOrWaitGap: 0,
     activeSlowGap: 0,
     asyncWakeupFast: 0,
-    prefixOrReplicaMiss: 0,
+    prefixInvalidation: 0,
+    replicaMiss: 0,
     compactionResets: 0,
     contextDilutionTurns: 0,
     collapseRuns: 0,
@@ -750,7 +830,12 @@ export function mergeAgentSessionHealths(healthSummaries = []) {
     acc.idleOrWaitGap += Math.max(0, Number(attr.idleOrWaitGap || 0));
     acc.activeSlowGap += Math.max(0, Number(attr.activeSlowGap || 0));
     acc.asyncWakeupFast += Math.max(0, Number(attr.asyncWakeupFast || 0));
-    acc.prefixOrReplicaMiss += Math.max(0, Number(attr.prefixOrReplicaMiss || 0));
+    if (attr.prefixInvalidation !== undefined || attr.replicaMiss !== undefined) {
+      acc.prefixInvalidation += Math.max(0, Number(attr.prefixInvalidation || 0));
+      acc.replicaMiss += Math.max(0, Number(attr.replicaMiss || 0));
+    } else if (attr.prefixOrReplicaMiss !== undefined) {
+      acc.replicaMiss += Math.max(0, Number(attr.prefixOrReplicaMiss || 0));
+    }
     acc.compactionResets += Math.max(0, Number(attr.compactionResets || 0));
     acc.contextDilutionTurns += Math.max(0, Number(attr.contextDilutionTurns || 0));
 

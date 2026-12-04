@@ -417,10 +417,12 @@ export const STEP_COLUMN_REGISTRY = Object.freeze({
       if (hasReason) {
         const tone =
           reason === 'active_slow_gap' ||
-          reason === 'prefix_or_replica_miss' ||
+          reason === 'prefix_invalidation' ||
           reason === 'error_retry'
             ? 'is-danger'
-            : reason === 'compaction' || reason === 'async_wakeup_fast'
+            : reason === 'compaction' ||
+                reason === 'async_wakeup_fast' ||
+                reason === 'replica_miss'
               ? 'is-info'
               : 'is-warn';
         patchAttr(refs.reasonBadgeEl, 'class', `step-cache-reason-badge ${tone}`);

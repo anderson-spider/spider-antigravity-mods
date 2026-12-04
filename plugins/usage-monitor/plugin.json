@@ -2,7 +2,7 @@
   "$schema": "https://antigravity.google/schemas/v1/plugin.json",
   "name": "usage-monitor",
   "displayName": "Usage & Speed Monitor",
-  "version": "2.2.8",
+  "version": "2.2.9",
   "description": "Local offline MCP App and CLI statusLine monitor for token usage, generation speed (TPS), TTFT, context breakdown, quota pools, and Session Health diagnostics across the left sidebar (full multi-session), right side pane (current session), and chat inline cards.",
   "logo": "assets/logo.svg",
   "author": {
