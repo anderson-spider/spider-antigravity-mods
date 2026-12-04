@@ -37,7 +37,7 @@ All five MCP servers speak JSON-RPC 2.0 over stdio. Their `initialize` echoes th
   - Only `https:` URLs are accepted, and tokens are masked.
   - No UI and no persisted state.
 - tailscale: [./tailscale/EGM.md](./tailscale/EGM.md) - Tailscale API v2 management: `tailscale_get` and `tailscale_write`.
-  - Accepts `tskey-api-...` or `clientId:tskey-client-...` (OAuth token exchange with in-memory caching and 401 retry) in `TAILSCALE_API_KEY`.
+  - Accepts `tskey-api-...`, `tskey-client-<clientId>-<secret>` (auto-extracting `clientId`), or `clientId:tskey-client-...` (OAuth token exchange with in-memory caching and 401 retry) in `TAILSCALE_API_KEY`.
   - Strips secret fields on reads, masks configured secrets across all outputs, blocks whole-tailnet deletion, and enforces `redirect: 'manual'`.
   - No UI and no persisted state.
 - usage-monitor: [./usage-monitor/EGM.md](./usage-monitor/EGM.md) - Offline token usage, speed, TTFT, context, quota and Session Health monitor.

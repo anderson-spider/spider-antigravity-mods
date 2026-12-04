@@ -1,13 +1,13 @@
 # Tailscale Plugin for Antigravity
 
-Query and manage your Tailscale tailnet through the Tailscale API v2 (`https://api.tailscale.com/api/v2`) directly from Google Antigravity, using either an API access token (`tskey-api-...`) or an OAuth trust credential (`clientId:tskey-client-...`).
+Query and manage your Tailscale tailnet through the Tailscale API v2 (`https://api.tailscale.com/api/v2`) directly from Google Antigravity, using either an API access token (`tskey-api-...`) or an OAuth client secret (`tskey-client-...`, or explicit `clientId:tskey-client-...`).
 
 ## Installation
 
 Install from the repository tag or directory using the Antigravity CLI:
 
 ```bash
-agy plugin install https://github.com/anderson-spider/spider-antigravity-mods/tree/tailscale-v0.1.0/plugins/tailscale
+agy plugin install https://github.com/anderson-spider/spider-antigravity-mods/tree/tailscale-v0.1.1/plugins/tailscale
 ```
 
 Or symlink locally for development:
@@ -23,7 +23,7 @@ This plugin declares one credential variable (`TAILSCALE_API_KEY`) in `mcp_confi
 Supported credential formats in `TAILSCALE_API_KEY`:
 
 1. **API access token** (`tskey-api-...`): generated in the Tailscale Admin Console under **Settings > Keys** (expires in 1–90 days).
-2. **OAuth trust credential** (`clientId:tskey-client-...`): generated under **Settings > Trust credentials** with least-privilege scopes (exchanged automatically for 1-hour Bearer tokens at `https://api.tailscale.com/api/v2/oauth/token`, cached in memory, and refreshed automatically on expiration or a `401` response).
+2. **OAuth client secret** (`tskey-client-...`, or explicit `clientId:tskey-client-...`): generated under **Settings > Trust credentials** with least-privilege scopes (`client_id` is extracted automatically from `tskey-client-<clientId>-<secret>`, exchanged for 1-hour Bearer tokens at `https://api.tailscale.com/api/v2/oauth/token`, cached in memory, and refreshed automatically on expiration or a `401` response).
 
 You can also export `TAILSCALE_API_KEY` in the environment before launching Antigravity and reload MCP.
 
