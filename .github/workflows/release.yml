@@ -20,6 +20,12 @@ on:
 
 permissions: {}
 
+# Serialize Pages-only rebuilds so back-to-back tag releases queue at most one trailing catalog rebuild,
+# while independent plugin release runs stay concurrent.
+concurrency:
+  group: ${{ github.event_name == 'workflow_dispatch' && inputs.rebuild_pages_only == true && 'pages-rebuild' || format('{0}-{1}', github.workflow, github.run_id) }}
+  cancel-in-progress: false
+
 jobs:
   release:
     if: github.event_name != 'workflow_dispatch' || inputs.rebuild_pages_only != true
@@ -108,9 +114,30 @@ jobs:
               --verify-tag
           fi
 
+  # Tag-push deployments reusing an already-deployed commit SHA can be silently dropped by
+  # GitHub Pages (actions/deploy-pages#383). Re-dispatching `workflow_dispatch` on the default
+  # branch deploys cleanly even when multiple plugin tags share the same commit.
+  dispatch-pages:
+    needs: release
+    if: github.event_name == 'push' && needs.release.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Dispatch GitHub Pages catalog rebuild
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          gh workflow run release.yml \
+            --repo "$GITHUB_REPOSITORY" \
+            --ref "$DEFAULT_BRANCH" \
+            -f rebuild_pages_only=true
+
   build-pages:
     needs: release
-    if: always() && !cancelled() && (needs.release.result == 'success' || needs.release.result == 'skipped')
+    if: always() && !cancelled() && github.event_name == 'workflow_dispatch' && (needs.release.result == 'success' || needs.release.result == 'skipped')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
