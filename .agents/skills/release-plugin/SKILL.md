@@ -37,8 +37,8 @@ Ship a plugin change in `spider-antigravity-mods` from a feature branch or workt
      git -C <main-worktree-path> tag <name>-v<X.Y.Z>
      git -C <main-worktree-path> push origin <name>-v<X.Y.Z>
      ```
-   - Pushing `<name>-v<X.Y.Z>` triggers `.github/workflows/release.yml` to verify, package `<name>-<X.Y.Z>.zip` + `.sha256`, attest build provenance, publish the GitHub Release, and rebuild `marketplace.json` / `updates.json` on GitHub Pages (or trigger `gh workflow run release.yml --ref main -f plugin=<name>` if multiple tags were pushed together).
-   - Wait for the release workflow run to succeed (`gh run list --workflow release.yml --limit 5` then `gh run watch <run-id> --exit-status`).
+   - Pushing `<name>-v<X.Y.Z>` triggers `.github/workflows/release.yml` to verify, package `<name>-<X.Y.Z>.zip` + `.sha256`, attest build provenance, publish the GitHub Release, and dispatch a `workflow_dispatch` (`rebuild_pages_only=true`) run on `main` to rebuild and verify `marketplace.json` / `updates.json` on GitHub Pages (avoiding `actions/deploy-pages#383` when multiple tags share a commit; or trigger `gh workflow run release.yml --ref main -f plugin=<name>` if more than 3 tags were pushed together).
+   - Wait for both the tag release run and the dispatched `main` Pages rebuild run to succeed (`gh run list --workflow release.yml --limit 5` then `gh run watch <run-id> --exit-status`).
 
 6. **Update the installed plugin in Antigravity**:
    - Check `~/.gemini/config/plugins/<name>`: if it is a symlink to the local repo, skip reinstall (already live after step 4).

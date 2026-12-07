@@ -365,4 +365,15 @@ describe('release-workflow.mjs', () => {
       assert.match(bad.stderr, /--sha256 must be a 64-character hex digest/);
     });
   });
+
+  it('dispatches Pages rebuilds via workflow_dispatch on tag pushes (actions/deploy-pages#383)', () => {
+    const workflow = readFileSync(
+      resolve(dirname(fileURLToPath(import.meta.url)), '../../.github/workflows/release.yml'),
+      'utf8'
+    );
+    assert.match(workflow, /^\s*dispatch-pages:\s*$/m);
+    assert.match(workflow, /if:\s*github\.event_name == 'push' && needs\.release\.result == 'success'/);
+    assert.match(workflow, /-f rebuild_pages_only=true/);
+    assert.match(workflow, /build-pages:[\s\S]*?if:.*github\.event_name == 'workflow_dispatch'/);
+  });
 });
