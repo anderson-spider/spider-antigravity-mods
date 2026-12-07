@@ -2,7 +2,7 @@
   "$schema": "https://antigravity.google/schemas/v1/plugin.json",
   "name": "session-lens",
   "displayName": "Session Lens",
-  "version": "3.0.0",
+  "version": "3.0.1",
   "description": "Local offline MCP App and CLI statusLine telemetry monitor for token usage, generation speed (TPS), TTFT, context breakdown, per-step and historical tool call telemetry, quota pools, and Session Health diagnostics across the left sidebar (full multi-session), right side pane (current session), and chat inline cards.",
   "logo": "assets/logo.svg",
   "author": {
