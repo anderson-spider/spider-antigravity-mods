@@ -46,7 +46,7 @@ Read before writing: inspect the current state a write depends on, then act on i
 
 ## Comments on MRs
 
-Match the language of the repository and conversation (or the user's rules). Post a visible comment (`gitlab_mr_comment` `comment`, `reply` with `discussionId`, `line`) only when the user explicitly asked for a visible comment; review findings go as draft notes.
+Match the language and tone of the repository, conversation, and any user writing rules. Keep review comments and draft notes concise and natural in a casual peer voice (propose or ask instead of lecturing), and run draft/comment bodies through the `humanizer` skill in embedded mode when available. Post a visible comment (`gitlab_mr_comment` `comment`, `reply` with `discussionId`, `line`) only when the user explicitly asked for a visible comment; review findings go as draft notes.
 
 ## Draft notes
 

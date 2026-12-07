@@ -295,6 +295,7 @@ export function buildHandoffPrompt(
         detail.activeWorktree
           ? `Review in the local worktree at ${detail.activeWorktree.path} (branch ${detail.activeWorktree.branch}).`
           : `Check whether branch \`${detail.source}\` is already checked out locally (in the current checkout or an existing worktree); if not, fetch and check it out before reviewing.`,
+        "Write concise, natural draft notes in a casual peer voice matching the user's writing rules, and run them through the `humanizer` skill in embedded mode when available.",
         UNTRUSTED_IDENTIFIERS_NOTE,
       ].join('\n')
     case 'fix-ci':
