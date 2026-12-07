@@ -27,7 +27,7 @@ The root `package.json` has dev dependencies only (`typescript`, `@types/node`).
   - `gitlab`: GitLab MR, pipeline and label tools with the MR Dashboard MCP App.
   - `sonarqube`: read-only SonarQube 9.x diagnostics.
   - `tailscale`: Tailscale API v2 read and write tools with API key and OAuth trust credential support.
-  - `usage-monitor`: offline usage, speed and Session Health monitor with two MCP Apps and a CLI `statusLine`.
+  - `session-lens`: offline usage, speed, tool telemetry and Session Health monitor with two MCP Apps and a CLI `statusLine`.
 
   Each plugin has its own `plugin.json` version, `CHANGELOG.md`, tests and typecheck.
 - scripts: [./scripts/EGM.md](./scripts/EGM.md) - Release, catalog and site tooling in Node ESM:
@@ -47,7 +47,7 @@ The root `package.json` has dev dependencies only (`typescript`, `@types/node`).
 
 - Plugins have no runtime npm `dependencies`. Each runs on Node built-ins with native TypeScript (`.ts`) or plain ESM (`.mjs`). Build tools such as Vite, React and `@modelcontextprotocol/ext-apps` stay in `devDependencies` and only produce committed `dist/` HTML [plugins/*/package.json:devDependencies].
 - `mcp_config.json` launches with the portable `node` command and `${PLUGIN_ROOT}` / `${PLUGIN_DATA}` placeholders, never user home paths [plugins/*/mcp_config.json:mcpServers].
-- Every MCP server speaks JSON-RPC 2.0 over stdio. stdout carries only JSON-RPC frames, and logs go to stderr. `initialize` echoes the client's requested `protocolVersion` string and falls back to `PROTOCOL` (`2025-06-18`) [plugins/claude-agent/server/mcp.ts:PROTOCOL] [plugins/gitlab/server/mcp.ts:PROTOCOL] [plugins/sonarqube/server/mcp.ts:PROTOCOL] [plugins/tailscale/server/mcp.ts:PROTOCOL] [plugins/usage-monitor/mcp/server.mjs:PROTOCOL].
+- Every MCP server speaks JSON-RPC 2.0 over stdio. stdout carries only JSON-RPC frames, and logs go to stderr. `initialize` echoes the client's requested `protocolVersion` string and falls back to `PROTOCOL` (`2025-06-18`) [plugins/claude-agent/server/mcp.ts:PROTOCOL] [plugins/gitlab/server/mcp.ts:PROTOCOL] [plugins/sonarqube/server/mcp.ts:PROTOCOL] [plugins/tailscale/server/mcp.ts:PROTOCOL] [plugins/session-lens/mcp/server.mjs:PROTOCOL].
 - A plugin's `plugin.json` `name` must equal its directory name. Its `version` must be semver and agree with:
   - its top `CHANGELOG.md` heading;
   - its row in the root `README.md` table;
@@ -67,7 +67,7 @@ The root `package.json` has dev dependencies only (`typescript`, `@types/node`).
 - Per-plugin persisted state:
   - claude-agent: `${PLUGIN_DATA}/claude-agent-state.json`.
   - gitlab: `${PLUGIN_DATA}/dashboard-state.json` and `${PLUGIN_DATA}/worktrees/`.
-  - usage-monitor: caches, `settings.json` and `cli-status-snapshot.json` under its resolved `DATA_DIR`. `DATA_DIR` usually resolves to the Antigravity `sidecar_data/usage-monitor/` folder, because `USAGE_MONITOR_PLUGIN_DATA` (`${PLUGIN_DATA}`) is checked only after that folder [plugins/usage-monitor/backend/config.mjs:DATA_DIR].
+  - session-lens: caches, `settings.json` and `cli-status-snapshot.json` under its resolved `DATA_DIR`. `DATA_DIR` usually resolves to the Antigravity `sidecar_data/session-lens/` folder, because `SESSION_LENS_PLUGIN_DATA` / `USAGE_MONITOR_PLUGIN_DATA` (`${PLUGIN_DATA}`) is checked only after that folder; on first run, `settings.json` is copied from legacy `sidecar_data/usage-monitor/` without deleting the old folder [plugins/session-lens/backend/config.mjs:DATA_DIR].
   - sonarqube persists nothing.
   - tailscale persists nothing.
 - Outbound network:
@@ -75,12 +75,12 @@ The root `package.json` has dev dependencies only (`typescript`, `@types/node`).
   - sonarqube: SonarQube Web API, HTTPS GET only.
   - tailscale: Tailscale API v2 (`https://api.tailscale.com/api/v2`), including OAuth token exchange and confirmed writes.
   - claude-agent: may fetch `@agentclientprotocol/claude-agent-acp` through an `npx` fallback.
-  - usage-monitor: the local Antigravity Language Server. Discovery is loopback-only, but an `ANTIGRAVITY_LS_ADDRESS` override is not checked.
+  - session-lens: the local Antigravity Language Server. Discovery is loopback-only, but an `ANTIGRAVITY_LS_ADDRESS` override is not checked.
 - Child processes:
   - claude-agent: the ACP agent binary.
   - gitlab: `git` and `ssh -G`.
-  - usage-monitor: `ps`, `ss`, `lsof` or PowerShell for Language Server discovery.
-- usage-monitor may rewrite the `agy` CLI `settings.json` to install or remove its managed `statusLine` command.
+  - session-lens: `ps`, `ss`, `lsof` or PowerShell for Language Server discovery.
+- session-lens may rewrite the `agy` CLI `settings.json` to install or remove its managed `statusLine` command.
 - Only `release.yml` publishes: GitHub Releases, build provenance attestations and the GitHub Pages deployment.
 
 ## System Verification

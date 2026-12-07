@@ -15,7 +15,7 @@ Release tags named `<name>-v<X.Y.Z>` package one plugin through `scripts/package
 - every `package.json`, `tsconfig.json`, `.DS_Store` and `EGM.md`, and every `*.test.*` and `*.tsbuildinfo` file;
 - `assets/screenshots/`;
 - for `claude-agent`, `gitlab`, and any plugin with `ui/vite.config.ts`, the React UI sources: `ui/src/`, `ui/app.html`, `ui/tsconfig.json` and `ui/vite.config.ts`;
-- for `usage-monitor`, the whole `ui/` tree, `scripts/check-syntax.mjs`, and the build inputs `mcp/build-mcp-app.mjs`, `mcp/dashboard-entry.mjs`, `mcp/health-card-entry.mjs` and `mcp/ui-bridge-entry.mjs`.
+- for `session-lens`, the whole `ui/` tree, `scripts/check-syntax.mjs`, and the build inputs `mcp/build-mcp-app.mjs`, `mcp/dashboard-entry.mjs`, `mcp/health-card-entry.mjs` and `mcp/ui-bridge-entry.mjs`.
 
 The `EGM.md` contracts are for the repository only and are not shipped.
 
@@ -40,8 +40,8 @@ All five MCP servers speak JSON-RPC 2.0 over stdio. Their `initialize` echoes th
   - Accepts `tskey-api-...`, `tskey-client-<clientId>-<secret>` (auto-extracting `clientId`), or `clientId:tskey-client-...` (OAuth token exchange with in-memory caching and 401 retry) in `TAILSCALE_API_KEY`.
   - Strips secret fields on reads, masks configured secrets across all outputs, blocks whole-tailnet deletion, and enforces `redirect: 'manual'`.
   - No UI and no persisted state.
-- usage-monitor: [./usage-monitor/EGM.md](./usage-monitor/EGM.md) - Offline token usage, speed, TTFT, context, quota and Session Health monitor.
-  - Its `LICENSE` and the root `README.md` give the license as GPL v3 only (`GPL-3.0-only`); its `plugin.json` declares `"license": "GPL-3.0"`.
+- session-lens: [./session-lens/EGM.md](./session-lens/EGM.md) - Offline token usage, speed, TTFT, context, tool telemetry, quota and Session Health monitor.
+  - Its `LICENSE`, `plugin.json`, and the root `README.md` declare the license as GPL v3 only (`GPL-3.0-only`).
   - The `.mjs` MCP server is backed by a backend that reads local SQLite and the Language Server, which it discovers over loopback.
   - Two single-file MCP Apps: the dashboard and the health card.
   - An `agy` CLI `statusLine` integration.

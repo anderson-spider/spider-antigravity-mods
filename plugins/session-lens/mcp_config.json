@@ -1,0 +1,13 @@
+{
+  "mcpServers": {
+    "session-lens": {
+      "command": "node",
+      "args": [
+        "${PLUGIN_ROOT}/mcp/main.mjs"
+      ],
+      "env": {
+        "SESSION_LENS_PLUGIN_DATA": "${PLUGIN_DATA}"
+      }
+    }
+  }
+}

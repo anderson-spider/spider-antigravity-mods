@@ -11,7 +11,7 @@ Ship a plugin change in `spider-antigravity-mods` from a feature branch or workt
 
 1. **Verify plugin readiness** for each modified `plugins/<name>/`:
    - Confirm `version` matches across `plugins/<name>/plugin.json`, root `README.md`, `plugins/<name>/CHANGELOG.md`, and ensure no stale hardcoded version constants exist (`pnpm check:versions`).
-   - If `plugins/<name>/package.json` defines `build:ui` (`claude-agent`, `gitlab`, and `usage-monitor`), run `pnpm --filter <name> build:ui` and ensure the updated bundle (`ui/dist/` or `mcp/dist/`) is included.
+   - If `plugins/<name>/package.json` defines `build:ui` (`claude-agent`, `gitlab`, and `session-lens`), run `pnpm --filter <name> build:ui` and ensure the updated bundle (`ui/dist/` or `mcp/dist/`) is included.
    - Run `pnpm --filter <name> test && pnpm --filter <name> typecheck && pnpm check:versions && agy plugin validate --strict plugins/<name>`.
    - Smoke-test packaging in a temporary folder (`node scripts/package-plugin.mjs <name> --out-dir /tmp/pkg-check --json && agy plugin validate --strict /tmp/pkg-check/<name>-<X.Y.Z>.zip && rm -rf /tmp/pkg-check`).
    - Done when every check exits `0` and `git status` shows only intentional plugin/root changes.

@@ -239,7 +239,7 @@ importers:
         specifier: ^2.3.4
         version: 2.3.4(vite@8.3.8(@types/node@26.6.6))
 
-  plugins/usage-monitor:
+  plugins/session-lens:
     devDependencies:
       '@modelcontextprotocol/ext-apps':
         specifier: ^2.0.4
@@ -247,6 +247,10 @@ importers:
       vite:
         specifier: ^8.3.8
         version: 8.3.8(@types/node@26.6.6)
+
+  plugins/sonarqube: {}
+
+  plugins/tailscale: {}
 
 packages:
 

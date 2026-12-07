@@ -55,7 +55,7 @@ function createValidRepoFixture(rootDir) {
       '| :--- | :--- | :--- |',
       '| [`alpha-plugin`](./plugins/alpha-plugin) | `0.1.3` | Alpha plugin |',
       '| [`claude-agent`](./plugins/claude-agent) | `0.6.1` | Claude Agent |',
-      '| [`usage-monitor`](./plugins/usage-monitor) | `2.0.2` | Usage Monitor |',
+      '| [`session-lens`](./plugins/session-lens) | `3.0.0` | Session Lens |',
       '',
     ].join('\n')
   );
@@ -121,49 +121,49 @@ function createValidRepoFixture(rootDir) {
   writeFile(join(rootDir, 'plugins/claude-agent/ui/vite.config.ts'), 'export default {};');
   writeFile(join(rootDir, 'plugins/claude-agent/ui/dist/app.html'), '<html>dist</html>');
 
-  // 3. usage-monitor fixture
+  // 3. session-lens fixture
   writeFile(
-    join(rootDir, 'plugins/usage-monitor/plugin.json'),
-    JSON.stringify({ name: 'usage-monitor', version: '2.0.2', description: 'Usage monitor desc' })
+    join(rootDir, 'plugins/session-lens/plugin.json'),
+    JSON.stringify({ name: 'session-lens', version: '3.0.0', description: 'Session Lens desc' })
   );
   writeFile(
-    join(rootDir, 'plugins/usage-monitor/CHANGELOG.md'),
-    '# Changelog\n\n## 2.0.2 - 2026-11-30\n\n- Dynamic `plugin.json` version and **startup** [cache](https://example.com).\n'
+    join(rootDir, 'plugins/session-lens/CHANGELOG.md'),
+    '# Changelog\n\n## 3.0.0 - 2026-12-07\n\n- Dynamic `plugin.json` version and **startup** [cache](https://example.com).\n'
   );
   writeFile(
-    join(rootDir, 'plugins/usage-monitor/README.md'),
+    join(rootDir, 'plugins/session-lens/README.md'),
     '![Dash](./assets/screenshots/dashboard-overview.png)\n![Logo](./assets/logo.svg)\n'
   );
-  writeFile(join(rootDir, 'plugins/usage-monitor/LICENSE'), 'GPL-3.0');
-  writeFile(join(rootDir, 'plugins/usage-monitor/pricing-catalog.json'), '{}');
-  writeFile(join(rootDir, 'plugins/usage-monitor/assets/logo.svg'), '<svg/>');
-  writeFile(join(rootDir, 'plugins/usage-monitor/assets/screenshots/dashboard-overview.png'), 'png');
-  writeFile(join(rootDir, 'plugins/usage-monitor/package.json'), '{"name":"usage-monitor"}');
-  writeFile(join(rootDir, 'plugins/usage-monitor/tests/backend.test.mjs'), '');
-  writeFile(join(rootDir, 'plugins/usage-monitor/scripts/check-syntax.mjs'), '');
-  writeFile(join(rootDir, 'plugins/usage-monitor/ui/dashboard/App.js'), '');
+  writeFile(join(rootDir, 'plugins/session-lens/LICENSE'), 'GPL-3.0-only');
+  writeFile(join(rootDir, 'plugins/session-lens/pricing-catalog.json'), '{}');
+  writeFile(join(rootDir, 'plugins/session-lens/assets/logo.svg'), '<svg/>');
+  writeFile(join(rootDir, 'plugins/session-lens/assets/screenshots/dashboard-overview.png'), 'png');
+  writeFile(join(rootDir, 'plugins/session-lens/package.json'), '{"name":"session-lens"}');
+  writeFile(join(rootDir, 'plugins/session-lens/tests/backend.test.mjs'), '');
+  writeFile(join(rootDir, 'plugins/session-lens/scripts/check-syntax.mjs'), '');
+  writeFile(join(rootDir, 'plugins/session-lens/ui/dashboard/App.js'), '');
   writeFile(
-    join(rootDir, 'plugins/usage-monitor/ui/health-card/main.js'),
+    join(rootDir, 'plugins/session-lens/ui/health-card/main.js'),
     "const APP_VERSION = typeof __PLUGIN_VERSION__ === 'string' ? __PLUGIN_VERSION__ : '0.0.0-dev';\nconst app = new App({ name: 'Health', version: APP_VERSION }, {});\n"
   );
-  writeFile(join(rootDir, 'plugins/usage-monitor/mcp/build-mcp-app.mjs'), '');
-  writeFile(join(rootDir, 'plugins/usage-monitor/mcp/dashboard-entry.mjs'), '');
-  writeFile(join(rootDir, 'plugins/usage-monitor/mcp/health-card-entry.mjs'), '');
+  writeFile(join(rootDir, 'plugins/session-lens/mcp/build-mcp-app.mjs'), '');
+  writeFile(join(rootDir, 'plugins/session-lens/mcp/dashboard-entry.mjs'), '');
+  writeFile(join(rootDir, 'plugins/session-lens/mcp/health-card-entry.mjs'), '');
   writeFile(
-    join(rootDir, 'plugins/usage-monitor/mcp/ui-bridge-entry.mjs'),
+    join(rootDir, 'plugins/session-lens/mcp/ui-bridge-entry.mjs'),
     "const MCP_APP_VERSION = typeof __PLUGIN_VERSION__ === 'string' ? __PLUGIN_VERSION__ : '0.0.0-dev';\n"
   );
-  writeFile(join(rootDir, 'plugins/usage-monitor/mcp/main.mjs'), '// runtime main\n');
+  writeFile(join(rootDir, 'plugins/session-lens/mcp/main.mjs'), '// runtime main\n');
   writeFile(
-    join(rootDir, 'plugins/usage-monitor/mcp/server.mjs'),
-    "export const SERVER_VERSION = (() => '2.0.2')();\n"
+    join(rootDir, 'plugins/session-lens/mcp/server.mjs'),
+    "export const SERVER_VERSION = (() => '3.0.0')();\n"
   );
-  writeFile(join(rootDir, 'plugins/usage-monitor/mcp/dist/dashboard.html'), '<html>dash</html>');
-  writeFile(join(rootDir, 'plugins/usage-monitor/mcp/dist/health-card.html'), '<html>card</html>');
-  writeFile(join(rootDir, 'plugins/usage-monitor/backend/config.mjs'), '// backend\n');
-  writeFile(join(rootDir, 'plugins/usage-monitor/cli/statusline.mjs'), '// cli\n');
-  writeFile(join(rootDir, 'plugins/usage-monitor/shared/api-protocol.mjs'), '// shared\n');
-  writeFile(join(rootDir, 'plugins/usage-monitor/mcp_config.json'), '{}');
+  writeFile(join(rootDir, 'plugins/session-lens/mcp/dist/dashboard.html'), '<html>dash</html>');
+  writeFile(join(rootDir, 'plugins/session-lens/mcp/dist/health-card.html'), '<html>card</html>');
+  writeFile(join(rootDir, 'plugins/session-lens/backend/config.mjs'), '// backend\n');
+  writeFile(join(rootDir, 'plugins/session-lens/cli/statusline.mjs'), '// cli\n');
+  writeFile(join(rootDir, 'plugins/session-lens/shared/api-protocol.mjs'), '// shared\n');
+  writeFile(join(rootDir, 'plugins/session-lens/mcp_config.json'), '{}');
 }
 
 afterEach(() => {
@@ -274,13 +274,13 @@ describe('package-plugin.mjs', () => {
     assert.equal(res2.sha256, res.sha256);
   });
 
-  it('strips usage-monitor source UI and build scripts while keeping runtime files', () => {
-    const rootDir = makeTempDir('pkg-um-fixture-');
-    const outDir = makeTempDir('pkg-um-out-');
+  it('strips session-lens source UI and build scripts while keeping runtime files', () => {
+    const rootDir = makeTempDir('pkg-sl-fixture-');
+    const outDir = makeTempDir('pkg-sl-out-');
     createValidRepoFixture(rootDir);
 
     const res = packagePlugin({
-      pluginName: 'usage-monitor',
+      pluginName: 'session-lens',
       rootDir,
       outDir,
     });
@@ -349,7 +349,7 @@ describe('build-catalog.mjs', () => {
     createValidRepoFixture(rootDir);
 
     // Package in reverse alphabetical order to verify sorting
-    for (const name of ['usage-monitor', 'claude-agent', 'alpha-plugin']) {
+    for (const name of ['session-lens', 'claude-agent', 'alpha-plugin']) {
       packagePlugin({ pluginName: name, rootDir, outDir: pkgsDir });
     }
 
@@ -369,7 +369,7 @@ describe('build-catalog.mjs', () => {
     });
     assert.deepEqual(
       marketplace.plugins.map((p) => p.name),
-      ['alpha-plugin', 'claude-agent', 'usage-monitor']
+      ['alpha-plugin', 'claude-agent', 'session-lens']
     );
     assert.equal(marketplace.plugins[0].version, '0.1.3');
     assert.equal(marketplace.plugins[0].description, 'Alpha plugin desc');
@@ -383,14 +383,14 @@ describe('build-catalog.mjs', () => {
     assert.equal(updates.schemaVersion, 1);
     assert.equal(updates.updatedAt, '2026-11-30T12:00:00.000Z');
     assert.equal(updates.repository, 'anderson-spider/spider-antigravity-mods');
-    assert.equal(updates.plugins['usage-monitor'].version, '2.0.2');
-    assert.equal(updates.plugins['usage-monitor'].tag, 'usage-monitor-v2.0.2');
+    assert.equal(updates.plugins['session-lens'].version, '3.0.0');
+    assert.equal(updates.plugins['session-lens'].tag, 'session-lens-v3.0.0');
     assert.equal(
-      updates.plugins['usage-monitor'].releaseUrl,
-      'https://github.com/anderson-spider/spider-antigravity-mods/releases/tag/usage-monitor-v2.0.2'
+      updates.plugins['session-lens'].releaseUrl,
+      'https://github.com/anderson-spider/spider-antigravity-mods/releases/tag/session-lens-v3.0.0'
     );
     assert.equal(
-      updates.plugins['usage-monitor'].releaseNotes,
+      updates.plugins['session-lens'].releaseNotes,
       '- Dynamic plugin.json version and startup cache.'
     );
   });
@@ -495,7 +495,7 @@ describe('check-versions.mjs', () => {
         '| :--- | :--- | :--- |',
         '| [`alpha-plugin`](./plugins/alpha-plugin) | `0.1.2` | Alpha plugin |',
         '| [`claude-agent`](./plugins/claude-agent) | `0.6.1` | Claude Agent |',
-        '| [`usage-monitor`](./plugins/usage-monitor) | `2.0.2` | Usage Monitor |',
+        '| [`session-lens`](./plugins/session-lens) | `3.0.0` | Session Lens |',
       ].join('\n')
     );
     writeFile(
@@ -511,12 +511,12 @@ describe('check-versions.mjs', () => {
       "const opts = {\n  appInfo: { name: 'claude-agent-ui', version: '0.6.0' },\n};\n"
     );
     writeFile(
-      join(rootDir, 'plugins/usage-monitor/mcp/ui-bridge-entry.mjs'),
-      "const MCP_APP_VERSION = '2.0.1';\n"
+      join(rootDir, 'plugins/session-lens/mcp/ui-bridge-entry.mjs'),
+      "const MCP_APP_VERSION = '2.9.0';\n"
     );
     writeFile(
-      join(rootDir, 'plugins/usage-monitor/ui/health-card/main.js'),
-      "const APP_VERSION = '2.0.1';\n"
+      join(rootDir, 'plugins/session-lens/ui/health-card/main.js'),
+      "const APP_VERSION = '2.9.0';\n"
     );
 
     const res = checkVersions({ rootDir });
@@ -526,8 +526,8 @@ describe('check-versions.mjs', () => {
     assert.ok(res.errors.some((e) => e.includes('[claude-agent] server/mcp.ts')));
     assert.ok(res.errors.some((e) => e.includes('[claude-agent] server/session-manager.ts')));
     assert.ok(res.errors.some((e) => e.includes('[claude-agent] ui/src/components/App.tsx')));
-    assert.ok(res.errors.some((e) => e.includes('[usage-monitor] mcp/ui-bridge-entry.mjs')));
-    assert.ok(res.errors.some((e) => e.includes('[usage-monitor] ui/health-card/main.js')));
+    assert.ok(res.errors.some((e) => e.includes('[session-lens] mcp/ui-bridge-entry.mjs')));
+    assert.ok(res.errors.some((e) => e.includes('[session-lens] ui/health-card/main.js')));
 
     const cli = spawnSync(
       process.execPath,
@@ -598,7 +598,7 @@ describe('build-site.mjs', () => {
     createValidRepoFixture(rootDir);
 
     // Replace dummy png strings with valid PNG IHDR headers and test XSS escaping in description
-    writeFileSync(join(rootDir, 'plugins/usage-monitor/assets/screenshots/dashboard-overview.png'), createSyntheticPng(2560, 1760));
+    writeFileSync(join(rootDir, 'plugins/session-lens/assets/screenshots/dashboard-overview.png'), createSyntheticPng(2560, 1760));
     writeFileSync(join(rootDir, 'plugins/claude-agent/assets/screenshots/session-monitor.png'), createSyntheticPng(2560, 1600));
     writeFileSync(join(rootDir, 'plugins/claude-agent/assets/screenshots/permission-approval.png'), createSyntheticPng(2560, 1600));
     writeFileSync(
@@ -610,7 +610,7 @@ describe('build-site.mjs', () => {
       })
     );
 
-    for (const name of ['usage-monitor', 'claude-agent', 'alpha-plugin']) {
+    for (const name of ['session-lens', 'claude-agent', 'alpha-plugin']) {
       packagePlugin({ pluginName: name, rootDir, outDir: pkgsDir });
     }
     buildCatalog({
@@ -633,8 +633,8 @@ describe('build-site.mjs', () => {
     assert.ok(existsSync(join(outDir, 'styles.css')));
     assert.ok(existsSync(join(outDir, 'app.js')));
     assert.ok(existsSync(join(outDir, 'favicon.svg')));
-    assert.ok(existsSync(join(outDir, 'assets/logos/usage-monitor.svg')));
-    assert.ok(existsSync(join(outDir, 'assets/screenshots/usage-monitor/dashboard-overview.png')));
+    assert.ok(existsSync(join(outDir, 'assets/logos/session-lens.svg')));
+    assert.ok(existsSync(join(outDir, 'assets/screenshots/session-lens/dashboard-overview.png')));
 
     const html = readFileSync(res.indexPath, 'utf8');
     assert.ok(!html.includes('—'), 'Generated HTML must not contain em-dashes');
@@ -644,13 +644,13 @@ describe('build-site.mjs', () => {
     assert.equal((html.match(/fetchpriority="high"/g) || []).length, 1);
     assert.ok(html.includes('./marketplace.json'));
     assert.ok(html.includes('./updates.json'));
-    assert.ok(html.includes('agy plugin install https://github.com/anderson-spider/spider-antigravity-mods/tree/usage-monitor-v2.0.2/plugins/usage-monitor'));
+    assert.ok(html.includes('agy plugin install https://github.com/anderson-spider/spider-antigravity-mods/tree/session-lens-v3.0.0/plugins/session-lens'));
     assert.ok(html.includes('https://github.com/yuhuan-dev/antigravity-usage-monitor'));
     assert.ok(html.includes('yuhuan-dev/antigravity-usage-monitor'));
     assert.ok(html.includes('https://github.com/INK-Q/agy-fast'));
     assert.ok(html.includes('id="catalog-search"'));
     assert.ok(html.includes('name="plugin-filter"'));
-    assert.ok(html.includes('data-plugin-sheet="usage-monitor"'));
+    assert.ok(html.includes('data-plugin-sheet="session-lens"'));
     assert.ok(html.includes('id="install-plugin-select"'));
     assert.ok(html.includes('id="catalog-install-data"'));
   });

@@ -52,7 +52,7 @@ afterEach(() => {
 
 describe('release-utils.mjs', () => {
   it('parses release tags', () => {
-    assert.deepEqual(parseReleaseTag('usage-monitor-v2.2.5'), { plugin: 'usage-monitor', version: '2.2.5' });
+    assert.deepEqual(parseReleaseTag('session-lens-v3.0.0'), { plugin: 'session-lens', version: '3.0.0' });
     assert.deepEqual(parseReleaseTag('beta-v0.1.0-rc.1'), { plugin: 'beta', version: '0.1.0-rc.1' });
     assert.equal(parseReleaseTag('v1.0.0'), null);
     assert.equal(parseReleaseTag('alpha-v1.0'), null);
