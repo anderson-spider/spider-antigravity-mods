@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.0.1 - 2026-12-07
+
+### Changed
+
+- **Redesigned Plugin Icon (`assets/logo.svg`):** Replaced the dark-slate gauge/ECG icon with a vibrant indigo-to-magenta squircle (`#4338CA` → `#7C3AED` → `#DB2777`) featuring a bold white optical lens and three telemetry bars for sharper readability at `16px–24px` sidebar scales.
+
 ## 3.0.0 - 2026-12-07
 
 ### Breaking Changes / Rebranding
