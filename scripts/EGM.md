@@ -192,7 +192,7 @@ Every CLI exits 0 on success and on `--help`, and exits 1 on any thrown error. `
   - `assets/screenshots/**`, `*.test.*` and `*.tsbuildinfo`.
   - For `claude-agent`, `gitlab`, or any plugin with `ui/vite.config.ts`: `ui/src/**` plus `REACT_UI_EXCLUDED_PATHS`
     (`ui/app.html`, `ui/tsconfig.json`, `ui/vite.config.ts`).
-  - For `usage-monitor`: `ui/**` plus `USAGE_MONITOR_EXCLUDED_PATHS` (`scripts/check-syntax.mjs`,
+  - For `session-lens`: `ui/**` plus `SESSION_LENS_EXCLUDED_PATHS` (`scripts/check-syntax.mjs`,
     `mcp/build-mcp-app.mjs`, `mcp/dashboard-entry.mjs`, `mcp/health-card-entry.mjs`, `mcp/ui-bridge-entry.mjs`).
   - Every other file is shipped. That includes Markdown files such as `README.md` and `CHANGELOG.md`.
 - Packaging refuses a symlink inside a non-excluded plugin path [package-plugin.mjs:collectRuntimeFiles].
@@ -265,7 +265,7 @@ Every CLI exits 0 on success and on `--help`, and exits 1 on any thrown error. `
   `sha256: 'local-preview'` [build-site.mjs:buildSite] [build-site.mjs:buildLocalCatalogData].
 - **Site assets.** `styles.css`, `app.js` and `favicon.svg` must exist in `--site-dir` (default `<root>/site`), or the
   build throws `Missing site asset`. No other `site/` file is copied [build-site.mjs:buildSite].
-- **Plugin order.** The page orders plugins by `SHOWCASE_ORDER` (`usage-monitor`, `gitlab`, `claude-agent`,
+- **Plugin order.** The page orders plugins by `SHOWCASE_ORDER` (`session-lens`, `gitlab`, `claude-agent`,
   `sonarqube`, `tailscale`), then by name. `CURATED_EDITORIAL` overrides copy for those five plugins
   [build-site.mjs:sortPluginsForShowcase] [build-site.mjs:enrichPlugin].
 - **Escaping.** Every interpolated value, including the `data-gallery` JSON, passes through `escapeHtml`. URL schemes

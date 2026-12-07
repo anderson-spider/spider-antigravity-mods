@@ -23,19 +23,19 @@ const DEFAULT_REPO = 'anderson-spider/spider-antigravity-mods';
 const DEFAULT_PLUGINS_DIR = join(DEFAULT_ROOT, 'plugins');
 const DEFAULT_SITE_DIR = join(DEFAULT_ROOT, 'site');
 const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
-const SHOWCASE_ORDER = ['usage-monitor', 'gitlab', 'claude-agent', 'sonarqube', 'tailscale'];
+const SHOWCASE_ORDER = ['session-lens', 'gitlab', 'claude-agent', 'sonarqube', 'tailscale'];
 
 const CURATED_EDITORIAL = {
-  'usage-monitor': {
+  'session-lens': {
     kind: 'ui',
-    headline: 'Local telemetry and session health',
+    headline: 'Local telemetry, tool analytics, and session health',
     summary:
-      'Track token throughput, first-token latency, context breakdown, quota pace, and prompt cache diagnostics offline inside Antigravity.',
+      'Track token throughput, first-token latency, context breakdown, per-step and historical tool telemetry, quota pace, and prompt cache diagnostics offline inside Antigravity.',
     surfacesLabel: 'Global sidebar, side pane, inline card, CLI',
     highlights: [
+      'Tracks per-step built-in and MCP tool calls with individual durations, error statuses, multi-select filtering, and Calls/Time rankings.',
       'Attributes prompt cache misses across mode switches, model changes, idle gaps, and compaction resets.',
-      'Tracks 5-hour and weekly quota burn rates with expected-pace markers across model pools.',
-      'Inspects the active prompt window across 10 token categories for main and subagent turns.',
+      'Tracks 5-hour and weekly quota burn rates with expected-pace markers and inspects 10 prompt context categories.',
     ],
     tabLabels: {
       'dashboard-overview.png': 'Overview',
@@ -803,10 +803,10 @@ function renderPluginSheets(plugins) {
 
 function renderInstallTabs(plugins, repo) {
   const sample = plugins[0] || {
-    name: 'usage-monitor',
-    displayName: 'Usage & Speed Monitor',
-    version: '2.1.2',
-    tag: 'usage-monitor-v2.1.2',
+    name: 'session-lens',
+    displayName: 'Session Lens',
+    version: '3.0.0',
+    tag: 'session-lens-v3.0.0',
     setupNote: 'Works out of the box with no API variable setup in Antigravity.',
   };
 

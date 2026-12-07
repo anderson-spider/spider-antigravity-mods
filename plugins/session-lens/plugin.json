@@ -1,0 +1,35 @@
+{
+  "$schema": "https://antigravity.google/schemas/v1/plugin.json",
+  "name": "session-lens",
+  "displayName": "Session Lens",
+  "version": "3.0.0",
+  "description": "Local offline MCP App and CLI statusLine telemetry monitor for token usage, generation speed (TPS), TTFT, context breakdown, per-step and historical tool call telemetry, quota pools, and Session Health diagnostics across the left sidebar (full multi-session), right side pane (current session), and chat inline cards.",
+  "logo": "assets/logo.svg",
+  "author": {
+    "name": "anderson-spider",
+    "url": "https://github.com/anderson-spider"
+  },
+  "homepage": "https://github.com/anderson-spider/spider-antigravity-mods/tree/main/plugins/session-lens",
+  "repository": "https://github.com/anderson-spider/spider-antigravity-mods",
+  "license": "GPL-3.0-only",
+  "keywords": [
+    "session-lens",
+    "usage",
+    "tokens",
+    "tools",
+    "telemetry",
+    "speed",
+    "tps",
+    "ttft",
+    "quota",
+    "context",
+    "session-health",
+    "mcp-app",
+    "offline"
+  ],
+  "suggestedPrompts": [
+    "Open Session Lens panel",
+    "Check current session health and cache efficiency",
+    "Check today's and this week's model and tool usage breakdown"
+  ]
+}

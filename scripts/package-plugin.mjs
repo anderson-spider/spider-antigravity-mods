@@ -42,7 +42,7 @@ const REACT_UI_EXCLUDED_PATHS = new Set([
   'ui/vite.config.ts',
 ]);
 
-const USAGE_MONITOR_EXCLUDED_PATHS = new Set([
+const SESSION_LENS_EXCLUDED_PATHS = new Set([
   'scripts/check-syntax.mjs',
   'mcp/build-mcp-app.mjs',
   'mcp/dashboard-entry.mjs',
@@ -83,9 +83,9 @@ export function shouldExcludePluginPath(relPosixPath, pluginName, { isReactUi = 
     if (REACT_UI_EXCLUDED_PATHS.has(relPosixPath)) return true;
   }
 
-  if (pluginName === 'usage-monitor') {
+  if (pluginName === 'session-lens') {
     if (relPosixPath === 'ui' || relPosixPath.startsWith('ui/')) return true;
-    if (USAGE_MONITOR_EXCLUDED_PATHS.has(relPosixPath)) return true;
+    if (SESSION_LENS_EXCLUDED_PATHS.has(relPosixPath)) return true;
   }
 
   return false;

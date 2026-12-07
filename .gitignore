@@ -5,5 +5,5 @@ node_modules/
 _site/
 !plugins/gitlab/ui/dist/
 !plugins/gitlab/ui/dist/app.html
-!plugins/usage-monitor/mcp/dist/
-!plugins/usage-monitor/mcp/dist/dashboard.html
+!plugins/session-lens/mcp/dist/
+!plugins/session-lens/mcp/dist/dashboard.html

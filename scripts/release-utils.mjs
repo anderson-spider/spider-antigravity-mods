@@ -6,7 +6,7 @@
 
 import { SEMVER_REGEX } from './check-versions.mjs';
 
-/** `<plugin>-v<semver>`, for example `gitlab-v0.8.1` or `usage-monitor-v2.3.0-rc.1`. */
+/** `<plugin>-v<semver>`, for example `gitlab-v0.8.1` or `session-lens-v3.0.0-rc.1`. */
 export const RELEASE_TAG_REGEX = /^([a-z0-9][a-z0-9-]*)-v(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)$/;
 
 /** Plugin directory names accepted as release targets. */
