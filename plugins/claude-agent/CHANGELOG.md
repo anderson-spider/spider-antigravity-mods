@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.7.2] - 2026-12-07
+
+### Changed
+
+- Slimmed `skills/claude-agent/SKILL.md` frontmatter description and body to cut permanent per-turn context load while keeping tool routing (`claude_open` vs `claude_ask` vs `claude_session`), async reply handoff, and permission guardrails clear.
+
 ## [0.7.1] - 2026-12-02
 
 ### Fixed

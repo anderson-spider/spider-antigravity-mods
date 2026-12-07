@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.2
+
+### Changed
+
+- Slimmed `skills/tailscale/SKILL.md` frontmatter description and body to reduce per-turn context load, trimming schema duplication with `server/tools.ts` while keeping literal API v2 endpoint paths, `fields` list truncation guidance, write confirmations, and ETag/HuJSON ACL rules.
+
 ## 0.1.1
 
 ### Features
