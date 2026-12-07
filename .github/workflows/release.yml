@@ -23,7 +23,7 @@ permissions: {}
 # Serialize Pages-only rebuilds so back-to-back tag releases queue at most one trailing catalog rebuild,
 # while independent plugin release runs stay concurrent.
 concurrency:
-  group: ${{ github.event_name == 'workflow_dispatch' && inputs.rebuild_pages_only == true && 'pages-rebuild' || format('{0}-{1}', github.workflow, github.run_id) }}
+  group: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.rebuild_pages_only == 'true' && 'pages-rebuild' || format('{0}-{1}', github.workflow, github.run_id) }}
   cancel-in-progress: false
 
 jobs:
