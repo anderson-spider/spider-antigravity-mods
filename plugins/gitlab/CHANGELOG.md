@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.8.6 - 2026-12-07
+
+- Slimmed `skills/gitlab/SKILL.md` frontmatter description and body to reduce per-turn context load, removing schema duplication with `server/tools.ts` while keeping the full tool/action map, targeting rules, explicit-consent guardrails, draft-note/humanizer voice rules, and `glab` fallbacks.
+
 ## 0.8.5 - 2026-12-07
 
 - Instruct the **Review MR** handoff prompt (`buildHandoffPrompt('review', ...)` in `ui/src/lib/handoff.ts`) and the `gitlab` skill (`skills/gitlab/SKILL.md`) to write concise, natural review comments and draft notes in a casual peer voice matching the user's writing rules, running them through the `humanizer` skill in embedded mode when available.

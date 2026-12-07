@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.2 - 2026-12-07
+
+- Slimmed `skills/sonarqube/SKILL.md` frontmatter description and body to reduce per-turn context load, removing parameter duplication with `server/tools.ts` while preserving all 8 tool boundaries, `prod`/`stage` isolation, URL/`cwd` scoping, and coverage metric keys.
+
 ## 0.1.1 - 2026-12-02
 
 - Correct the stale header and JSDoc in `server/schema.ts`: they pointed to files that do not exist in this repository (`register.tsx`, `hooks/schema.ts`, `scripts/plugin-template/hooks/schema.ts.tmpl`, `scripts/check-consistency.mjs`, `types/index.d.ts`) and to a `McpToolInputs` type that is really `ToolInputs` in `server/inputs.ts`. Comment-only change; the compiled behavior is unchanged.

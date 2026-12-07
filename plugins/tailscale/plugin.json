@@ -2,7 +2,7 @@
   "$schema": "https://antigravity.google/schemas/v1/plugin.json",
   "name": "tailscale",
   "displayName": "Tailscale",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Query and manage your tailnet through the Tailscale API v2 (devices, subnet routes, exit nodes, ACLs/grants in HuJSON, MagicDNS, auth keys, and webhooks) with API key or OAuth trust credential support.",
   "logo": "assets/logo.svg",
   "author": {
