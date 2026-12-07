@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.8.4 - 2026-12-07
+
+- Update the **Review MR** handoff prompt (`buildHandoffPrompt('review', ...)` in `ui/src/lib/handoff.ts`) to instruct the agent to use the active local worktree when present, or otherwise check whether the MR's source branch is already checked out locally and fetch/check it out before reviewing (with an untrusted-identifiers guard matching `conflicts`). **Attach** remains summary-only.
+
 ## 0.8.3 - 2026-12-02
 
 - Stop the dashboard from replacing a state file it could not read: when `dashboard-state.json` exists but the read fails (for example a permission error), saving preferences, a view, a viewed mark, or a repo now fails with `Could not read dashboard-state.json (<code>); nothing was saved.` and the file stays as it was. Before, the store fell back to the default state and the save wrote that over the saved views, repos, and viewed marks. Reads keep answering from the last state held in memory.
