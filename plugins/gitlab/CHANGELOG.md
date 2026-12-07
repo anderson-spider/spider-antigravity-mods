@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.8.5 - 2026-12-07
+
+- Instruct the **Review MR** handoff prompt (`buildHandoffPrompt('review', ...)` in `ui/src/lib/handoff.ts`) and the `gitlab` skill (`skills/gitlab/SKILL.md`) to write concise, natural review comments and draft notes in a casual peer voice matching the user's writing rules, running them through the `humanizer` skill in embedded mode when available.
+
 ## 0.8.4 - 2026-12-07
 
 - Update the **Review MR** handoff prompt (`buildHandoffPrompt('review', ...)` in `ui/src/lib/handoff.ts`) to instruct the agent to use the active local worktree when present, or otherwise check whether the MR's source branch is already checked out locally and fetch/check it out before reviewing (with an untrusted-identifiers guard matching `conflicts`). **Attach** remains summary-only.
