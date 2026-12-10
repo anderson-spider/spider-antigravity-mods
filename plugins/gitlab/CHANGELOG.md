@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.8.7 - 2026-12-10
+
+- Strengthen the **Review MR** handoff prompt (`buildHandoffPrompt('review', ...)` in `ui/src/lib/handoff.ts`) and `skills/gitlab/SKILL.md`: enforce draft-only findings with `allowOthers: true` for others' MRs (never public comments, publishing, approving, or empty drafts), keep local checkouts/worktrees read-only with `HEAD` vs MR head `sha` checks before reviewing and before saving drafts, read existing `unresolved` threads and `drafts` first to avoid duplicates, focus on bugs/regressions/broken contracts/security/missing tests over linter-enforced style, and extend the untrusted-data guard to MR title/description, diff, and comments.
+
 ## 0.8.6 - 2026-12-07
 
 - Slimmed `skills/gitlab/SKILL.md` frontmatter description and body to reduce per-turn context load, removing schema duplication with `server/tools.ts` while keeping the full tool/action map, targeting rules, explicit-consent guardrails, draft-note/humanizer voice rules, and `glab` fallbacks.
