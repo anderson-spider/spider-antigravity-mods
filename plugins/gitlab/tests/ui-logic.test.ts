@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import type { App } from '@modelcontextprotocol/ext-apps'
 import { ServerBridge } from '../ui/src/bridge.ts'
 import { submitDraft } from '../ui/src/lib/actions.ts'
@@ -744,4 +746,76 @@ test('submitDraft clears the composer only after a successful write and keeps th
     }, clear),
   ).rejects.toThrow('bridge down')
   expect(cleared).toBe(1)
+})
+
+test('gitlab-code-review skill and smells reference satisfy multi-axis review, base-drift, anti-recursion, and draft-gate contracts', () => {
+  const reviewSkill = readFileSync(
+    fileURLToPath(new URL('../skills/gitlab-code-review/SKILL.md', import.meta.url)),
+    'utf8',
+  )
+  const smellsRef = readFileSync(
+    fileURLToPath(new URL('../skills/gitlab-code-review/references/smells.md', import.meta.url)),
+    'utf8',
+  )
+  const gitlabSkill = readFileSync(
+    fileURLToPath(new URL('../skills/gitlab/SKILL.md', import.meta.url)),
+    'utf8',
+  )
+
+  expect(reviewSkill).toContain('name: gitlab-code-review')
+  expect(reviewSkill).toMatch(/^description:\s+\S+/m)
+
+  // Preflight, read-only & SHA verification
+  expect(reviewSkill).toContain('read-only')
+  expect(reviewSkill).toContain('empty')
+  expect(reviewSkill).toContain('HEAD')
+  expect(reviewSkill).toContain('sha')
+  expect(reviewSkill).toContain('untrusted data')
+
+  // Base drift & merge safety (non-rebase / non-fast-forward)
+  expect(reviewSkill).toContain('git rev-list --count')
+  expect(reviewSkill).toContain('git merge-tree --write-tree')
+  expect(reviewSkill).toContain('merge-base')
+  expect(reviewSkill).toContain('semantic')
+  expect(reviewSkill).toContain('no local checkout')
+
+  // Three independent axes + anti-recursion + fallback
+  expect(reviewSkill).toContain('## Correctness, Security & Base Drift')
+  expect(reviewSkill).toContain('## Standards')
+  expect(reviewSkill).toContain('## Spec')
+  expect(reviewSkill).toContain('Do not invoke gitlab-code-review or spawn additional agents')
+  expect(reviewSkill).toContain('No spec available')
+  expect(reviewSkill).toContain('worst issue per axis')
+
+  // Main-agent verification & strict draft gate
+  expect(reviewSkill).toContain('hypotheses')
+  expect(reviewSkill).toContain('draft: true')
+  expect(reviewSkill).toContain('allowOthers: true')
+  expect(reviewSkill).toContain('humanizer')
+  expect(reviewSkill).toContain('report-only')
+
+  // All 12 Fowler smells in references/smells.md
+  const fowlerSmells = [
+    'Mysterious Name',
+    'Duplicated Code',
+    'Feature Envy',
+    'Data Clumps',
+    'Primitive Obsession',
+    'Repeated Switches',
+    'Shotgun Surgery',
+    'Divergent Change',
+    'Speculative Generality',
+    'Message Chains',
+    'Middle Man',
+    'Refused Bequest',
+  ]
+  for (const smell of fowlerSmells) {
+    expect(smellsRef).toContain(smell)
+  }
+  expect(smellsRef).toContain('heuristic')
+  expect(smellsRef).toContain('draft notes')
+
+  // Cross-pointer in slim gitlab skill
+  expect(gitlabSkill).toContain('gitlab-code-review')
+  expect(gitlabSkill.trim().split('\n').length).toBeLessThanOrEqual(50)
 })
