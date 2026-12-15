@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.9.0 - 2026-12-15
+
+- Add bundled **`gitlab-code-review`** skill (`skills/gitlab-code-review/SKILL.md` + `references/smells.md`) for critical multi-axis GitLab MR code reviews without bloating routine `gitlab` skill context:
+  - Runs read-only preflight checks (invalid ref / empty diff refusal, existing `unresolved` threads and `drafts`, local worktree/checkout `HEAD` vs MR head `sha`, untrusted-data guard) and read-only **Base Drift & Merge Safety** checks against the updated target branch (`git rev-list --count`, `git merge-tree --write-tree`, and overlapping target commits since `merge-base` for semantic/silent conflicts on non-rebase merges, with fallback when no local checkout exists).
+  - Separates review into three independent read-only axes (parallel subagents with explicit anti-recursion guard, or isolated sequential passes): **Correctness, Security & Base Drift**, **Standards & Smells** (repo docs always override; Fowler's 12 code smells as labelled heuristics skipping linter/CI style), and **Spec & Scope** (citing MR description/issues/spec files, or reporting `No spec available`).
+  - Re-verifies every candidate finding directly against actual files, live diff, and `target` in the main agent, re-checks head `sha` before saving drafts, enforces a strict private draft-note gate (keeping subjective smells report-only and creating zero drafts if nothing qualifies), and outputs a three-section chat report with the worst issue per axis.
+- Route the MR Dashboard **Review MR** handoff prompt (`buildHandoffPrompt('review', ...)` in `ui/src/lib/handoff.ts`) through `gitlab-code-review` while keeping core guardrails inline for `Copy review` portability, add a cross-pointer in `skills/gitlab/SKILL.md`, and rebuild `ui/dist/app.html`.
+
 ## 0.8.7 - 2026-12-10
 
 - Strengthen the **Review MR** handoff prompt (`buildHandoffPrompt('review', ...)` in `ui/src/lib/handoff.ts`) and `skills/gitlab/SKILL.md`: enforce draft-only findings with `allowOthers: true` for others' MRs (never public comments, publishing, approving, or empty drafts), keep local checkouts/worktrees read-only with `HEAD` vs MR head `sha` checks before reviewing and before saving drafts, read existing `unresolved` threads and `drafts` first to avoid duplicates, focus on bugs/regressions/broken contracts/security/missing tests over linter-enforced style, and extend the untrusted-data guard to MR title/description, diff, and comments.

@@ -24,6 +24,7 @@ Work on GitLab merge requests, comments, draft notes, pipelines, jobs, and label
   - Outside a GitLab repo with a URL or explicit `host`, targets that host directly.
   - Outside a GitLab repo without `host`, automatically targets the sole configured host when only one host is present in `GITLAB_MCP_TOKENS`. If multiple hosts are configured, refuses and lists the configured host names so `host` can be passed explicitly.
 - **Safe by default:** guarded `merge`, draft notes for reviews, and explicit opt-in (`allowOthers: true`) for writes on other people's MRs.
+- **Bundled critical code review skill (`gitlab-code-review`):** independent three-axis read-only MR review (**Correctness, Security & Base Drift** with `git merge-tree` and semantic conflict checks against `target`, repo **Standards & Fowler smells**, and **Spec & Scope**) with main-agent evidence verification and strict private draft-note gating, wired directly into the dashboard's **Review MR** handoff.
 
 ## Setup
 
@@ -93,3 +94,5 @@ agy plugin validate --strict .
 ## Credits & Inspiration
 
 The MR Dashboard's granular review-action workflows (`Fix` and accumulative `Add to chat` on review comments, failing CI jobs, and diff lines, inline diff review controls, `Explain MR` / `Resolve conflicts` handoffs, and the `Filter` + `Newest first` / `Oldest first` discussion bar) were inspired by [**T3 Code**](https://github.com/pingdotgg/t3code) (`pingdotgg/t3code`, MIT licensed).
+
+The bundled `gitlab-code-review` skill's independent multi-axis review structure, repo-standards-first rule, Fowler code-smell baseline, explicit `"No spec available"` handling, and worst-issue-per-axis reporting were inspired by Matt Pocock's [`code-review`](https://github.com/mattpocock/skills/blob/main/docs/engineering/code-review.md) skill (`mattpocock/skills`).
