@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.1 - 2026-12-15
+
+- Align review consent rules across `skills/gitlab/SKILL.md` and `skills/gitlab-code-review/SKILL.md`: requesting an MR code review (even in manual chat without writing "as drafts") authorizes `allowOthers: true` for private `draft: true` notes only, while honoring explicit chat-only review requests.
+- Harden large-MR diff handling in `skills/gitlab-code-review/SKILL.md`: prefer local `git diff --stat` and `git diff "$BASE"..."$MR_HEAD"` (skipping lockfiles and minified/generated bundles) when a local checkout is available, and paginate `gitlab_mr diff` (`page`/`files`) while explicitly reporting any files omitted by GitLab as `too_large` or `collapsed` when reviewing without a local checkout.
+- Tighten `gitlab-code-review` skill contract assertions in `tests/ui-logic.test.ts` and rebuild `ui/dist/app.html` with `__PLUGIN_VERSION__ = "0.9.1"`.
+
 ## 0.9.0 - 2026-12-15
 
 - Add bundled **`gitlab-code-review`** skill (`skills/gitlab-code-review/SKILL.md` + `references/smells.md`) for critical multi-axis GitLab MR code reviews without bloating routine `gitlab` skill context:

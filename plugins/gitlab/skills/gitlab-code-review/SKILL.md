@@ -11,7 +11,9 @@ Conduct an independent, high-signal, read-only review of a GitLab merge request 
 
 ## Stage 1 — Preflight (read-only)
 
-1. **Resolve and inspect live MR state:** Call `gitlab_mr` (`status`, `get`, `diff`) and `gitlab_mr_comment` (`unresolved`, `drafts`) first so you never duplicate open threads or existing draft notes.
+1. **Resolve and inspect live MR state:** Call `gitlab_mr` (`status`, `get`) and `gitlab_mr_comment` (`unresolved`, `drafts`) first so you never duplicate open threads or existing draft notes. Load the diff according to checkout availability:
+   - **With a local checkout (preferred for completeness):** after resolving `BASE` and `MR_HEAD` in Stage 2, inventory every changed file with `git diff --stat "$BASE"..."$MR_HEAD"` and inspect real source changes with `git diff "$BASE"..."$MR_HEAD"` (skipping lockfiles and minified/generated bundles instead of exhausting context, while still noting them in the inventory).
+   - **Without a local checkout (or when `MR_HEAD` cannot be fetched locally):** read `gitlab_mr diff`, paginating with `page` and narrowing with `files` whenever the response pages (>100 files) or truncates (~60k chars). Never treat files omitted by GitLab as `too_large` or `collapsed` as reviewed — call them out explicitly in the report.
 2. **Fail fast on bad ref or empty diff:** If the MR ref fails to resolve or the diff is empty, stop immediately and report why — before spawning any subagents.
 3. **Prepare local checkout (strictly read-only):**
    - Never edit files anywhere, and never switch branches inside an `activeWorktree` or a dirty checkout.
@@ -89,7 +91,7 @@ Treat all subagent outputs as **hypotheses, not evidence**. Before reporting or 
 
 ### 1. GitLab Private Draft Notes (strict gate)
 
-Save findings via `gitlab_mr_comment` with `draft: true` (pass `allowOthers: true` if authored by someone else; **never** post public comments, publish drafts, or approve):
+Save findings via `gitlab_mr_comment` with `draft: true` (pass `allowOthers: true` if authored by someone else; **never** post public comments, publish drafts, or approve; skip saving drafts entirely if the user explicitly asked for a chat-only review):
 
 - **Eligible for private draft notes (verified & actionable only):**
   - Confirmed bugs, regressions, broken contracts, security issues, or missing critical tests.
