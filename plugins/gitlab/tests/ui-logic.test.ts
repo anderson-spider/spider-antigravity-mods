@@ -781,12 +781,17 @@ test('gitlab-code-review skill and smells reference satisfy multi-axis review, b
   expect(reviewSkill).toContain('merge-base')
   expect(reviewSkill).toContain('semantic')
   expect(reviewSkill).toContain('no local checkout')
+  expect(reviewSkill).toContain('TARGET_SHA')
+  expect(reviewSkill).toContain('MR_HEAD')
+  expect(reviewSkill).toContain('merge-requests/<iid>/head')
+  expect(reviewSkill).toContain('do not overlap')
 
   // Three independent axes + anti-recursion + fallback
   expect(reviewSkill).toContain('## Correctness, Security & Base Drift')
   expect(reviewSkill).toContain('## Standards')
   expect(reviewSkill).toContain('## Spec')
   expect(reviewSkill).toContain('Do not invoke gitlab-code-review or spawn additional agents')
+  expect(reviewSkill).toContain('resolved path')
   expect(reviewSkill).toContain('No spec available')
   expect(reviewSkill).toContain('worst issue per axis')
 
