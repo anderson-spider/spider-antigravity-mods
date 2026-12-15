@@ -294,11 +294,12 @@ export function buildHandoffPrompt(
   switch (kind) {
     case 'review':
       return [
-        `Review GitLab MR !${detail.iid} in ${detail.project} on ${detail.host} (${branches}, ${detail.url}) and save any confirmed findings as private draft notes only (use allowOthers: true if authored by someone else; never post public comments, publish drafts, or approve, and create no drafts if there are no confirmed findings).`,
+        `Review GitLab MR !${detail.iid} in ${detail.project} on ${detail.host} (${branches}, ${detail.url}) using the \`gitlab-code-review\` skill when available, and save only verified, actionable findings as private draft notes (use allowOthers: true if authored by someone else; never post public comments, publish drafts, or approve, and create no drafts if nothing qualifies).`,
         detail.activeWorktree
           ? `Review read-only in the local worktree at ${detail.activeWorktree.path} (branch ${detail.activeWorktree.branch}): do not edit files or switch branches, verify worktree HEAD matches the MR head sha before reviewing (fast-forward only if clean, or note the mismatch and rely on the live MR diff), and re-check the head sha before saving drafts.`
           : `Review read-only (do not edit files): check whether branch \`${detail.source}\` is already checked out locally (in the current checkout or an existing worktree); if not, fetch and check it out before reviewing. Verify local HEAD matches the MR head sha before reviewing (fast-forward only if clean, or note the mismatch and rely on the live MR diff), and re-check the head sha before saving drafts.`,
-        'Check existing discussions and draft notes first so you do not duplicate open threads or drafts. Focus on bugs, regressions, broken contracts, security issues, and missing tests; skip style/formatting enforced by linters or CI.',
+        `Check existing discussions and draft notes first, and check base drift against \`${detail.target}\` read-only (commits behind, simulated merge conflicts, and semantic/silent conflicts with changes landed on \`${detail.target}\` since merge-base).`,
+        'Run three independent review axes without merging verdicts (Correctness/Security & Base Drift, repo Standards & Fowler smells, and Spec/Scope), re-verify every finding against the actual code/diff, report all three axes with worst issue per axis in chat, and keep subjective smells out of GitLab draft notes (skip linter/CI-enforced style).',
         "Write concise, natural draft notes in a casual peer voice matching the user's writing rules, and run them through the `humanizer` skill in embedded mode when available.",
         UNTRUSTED_MR_CONTENT_NOTE,
       ].join('\n')
