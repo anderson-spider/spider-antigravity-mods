@@ -770,10 +770,17 @@ test('gitlab-code-review skill and smells reference satisfy multi-axis review, b
 
   // Preflight, read-only & SHA verification
   expect(reviewSkill).toContain('read-only')
-  expect(reviewSkill).toContain('empty')
+  expect(reviewSkill).toContain('diff is empty')
   expect(reviewSkill).toContain('HEAD')
-  expect(reviewSkill).toContain('sha')
+  expect(reviewSkill).toContain('head `sha`')
   expect(reviewSkill).toContain('untrusted data')
+
+  // Large MR diff strategy (local git diff first, API pagination/omission fallback)
+  expect(reviewSkill).toContain('git diff --stat')
+  expect(reviewSkill).toContain('git diff "$BASE"..."$MR_HEAD"')
+  expect(reviewSkill).toContain('lockfiles')
+  expect(reviewSkill).toContain('too_large')
+  expect(reviewSkill).toContain('collapsed')
 
   // Base drift & merge safety (non-rebase / non-fast-forward)
   expect(reviewSkill).toContain('git rev-list --count')
@@ -799,6 +806,7 @@ test('gitlab-code-review skill and smells reference satisfy multi-axis review, b
   expect(reviewSkill).toContain('hypotheses')
   expect(reviewSkill).toContain('draft: true')
   expect(reviewSkill).toContain('allowOthers: true')
+  expect(reviewSkill).toContain('chat-only')
   expect(reviewSkill).toContain('humanizer')
   expect(reviewSkill).toContain('report-only')
 
@@ -823,7 +831,8 @@ test('gitlab-code-review skill and smells reference satisfy multi-axis review, b
   expect(smellsRef).toContain('heuristic')
   expect(smellsRef).toContain('draft notes')
 
-  // Cross-pointer in slim gitlab skill
+  // Cross-pointer and review consent alignment in slim gitlab skill
   expect(gitlabSkill).toContain('gitlab-code-review')
+  expect(gitlabSkill).toContain('chat-only')
   expect(gitlabSkill.trim().split('\n').length).toBeLessThanOrEqual(50)
 })
