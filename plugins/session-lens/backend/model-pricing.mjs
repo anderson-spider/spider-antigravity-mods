@@ -51,6 +51,7 @@ function inferFamilyFromProviderOrKey(rawModelKey = '', modelId = '', apiProvide
     combined.includes('ARGON') ||
     combined.includes('NEON') ||
     combined.includes('HYDROGEN') ||
+    combined.includes('HELIUM') ||
     combined.includes('ORCHESTRATOR') ||
     combined.includes('HELIX') ||
     combined.includes('FLASH') ||
@@ -160,6 +161,7 @@ const SLUG_TIER_LABELS = {
   high: 'High',
   medium: 'Medium',
   low: 'Low',
+  minimal: 'Minimal',
   'extra-low': 'Extra Low',
   tiered: 'Tiered',
 };
@@ -183,7 +185,7 @@ export function formatGenericModelSlug(slug = '') {
   if (/^gemini-3-flash-c$/i.test(s)) return 'Gemini 3 Flash';
   if (/^gemini-pro-(?:default|agent|b)$/i.test(s)) return 'Gemini 3.1 Pro';
   const m = s.match(
-    /^gemini-(\d+(?:\.\d+)?)-(pro|flash|argon|carbon|neon|hydrogen|helix)(?:-(lite))?(?:-(xhigh|high|medium|low|extra-low|tiered|preview))?$/i
+    /^gemini-(\d+(?:\.\d+)?)-(pro|flash|argon|carbon|neon|hydrogen|helium|helix)(?:-(lite))?(?:-(xhigh|high|medium|low|minimal|extra-low|tiered|preview))?$/i
   );
   if (m) {
     const ver = m[1];
@@ -193,7 +195,7 @@ export function formatGenericModelSlug(slug = '') {
     const tierSuffix = SLUG_TIER_LABELS[suffixKey] ? ` (${SLUG_TIER_LABELS[suffixKey]})` : '';
     return `Gemini ${ver} ${tier}${lite}${tierSuffix}`;
   }
-  const codenameMatch = s.match(/^gemini-(hydrogen|helix|neon)$/i);
+  const codenameMatch = s.match(/^gemini-(hydrogen|helium|helix|neon)$/i);
   if (codenameMatch) {
     const codename =
       codenameMatch[1].charAt(0).toUpperCase() + codenameMatch[1].slice(1).toLowerCase();
@@ -354,9 +356,24 @@ function resolveModelCatalogEntry(
     isOpaqueOrchestratorResp &&
     (!isBareOpaqueOrchestratorResp ||
       isCarbonModelIdentifier(rawModelKey, modelId, derivedDisplay, cleanResponseModel));
+  const isUntieredResponseModel =
+    Boolean(cleanResponseModel) &&
+    !isOpaqueOrchestratorResp &&
+    !/-(?:max|xhigh|high|medium|low|minimal|extra-low|tiered)$/i.test(cleanResponseModel);
+  const displayTierMatch = derivedDisplay.match(
+    /\(\s*(max|xhigh|high|medium|low|minimal|extra\s+low)\s*\)\s*$/i
+  );
+  const tieredResponseSlug =
+    isUntieredResponseModel && displayTierMatch
+      ? `${cleanResponseModel}-${displayTierMatch[1].toLowerCase().replace(/\s+/g, '-')}`
+      : '';
   const explicitPricing =
     MODEL_PRICING[modelId] ||
     MODEL_PRICING[rawModelKey] ||
+    (tieredResponseSlug ? MODEL_PRICING[tieredResponseSlug] : null) ||
+    (isUntieredResponseModel
+      ? MODEL_PRICING[tieredSlug] || MODEL_PRICING[tieredDashedSlug]
+      : null) ||
     (cleanResponseModel && !isOpaqueOrchestratorResp
       ? MODEL_PRICING[cleanResponseModel]
       : null) ||

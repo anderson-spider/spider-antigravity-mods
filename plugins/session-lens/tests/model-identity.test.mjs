@@ -8,6 +8,7 @@ import {
   resolveModelDisplayInfo,
 } from '../ui/dashboard/core/formatters.js';
 import { i18nStore, setI18nLanguage } from '../ui/dashboard/i18n/index.js';
+import { formatGenericModelSlug } from '../backend/model-pricing.mjs';
 import { backendHarness } from './backend-harness.mjs';
 
 const FLASH = 'MODEL_PLACEHOLDER_M318', ARGON = 'MODEL_PLACEHOLDER_M418';
@@ -888,4 +889,83 @@ test('mergeModelsByDisplayName collapses distinct backend buckets that share the
     { preferLabelInShort: true }
   );
   assert.equal(mergedShort.length, 2);
+});
+
+test('Gemini Helium pricing, M530-M533 empty-display fallback, and tieredSlug precedence', () => {
+  const h = backendHarness();
+
+  const m559 = h.resolveModelInfo('MODEL_PLACEHOLDER_M559');
+  assert.equal(m559.family, 'Gemini');
+  assert.equal(m559.label, 'Gemini 4 Helium (XHigh)');
+  assert.equal(m559.shortName, 'helium-4-xhigh');
+  assert.deepEqual(
+    { i: m559.pricing?.input, c: m559.pricing?.cache, o: m559.pricing?.output },
+    { i: 1.5, c: 0.075, o: 7.5 }
+  );
+
+  const m559Live = h.resolveModelInfo(
+    'MODEL_PLACEHOLDER_M559',
+    new Map(),
+    'API_PROVIDER_GOOGLE_GEMINI',
+    'Gemini Helium (XHigh)',
+    'gemini-4-helium'
+  );
+  assert.equal(m559Live.shortName, 'helium-4-xhigh');
+  assert.equal(m559Live.pricing?.input, 1.5);
+  assert.equal(m559Live.pricing?.cache, 0.075);
+  assert.equal(m559Live.pricing?.output, 7.5);
+
+  const minimalSlug = h.resolveModelInfo('gemini-4-helium-minimal');
+  assert.equal(minimalSlug.label, 'Gemini 4 Helium (Minimal)');
+  assert.equal(minimalSlug.shortName, 'helium-4-minimal');
+  assert.equal(minimalSlug.pricing?.output, 7.5);
+
+  const codenameSlug = h.resolveModelInfo('gemini-helium');
+  assert.equal(codenameSlug.family, 'Gemini');
+  assert.equal(codenameSlug.label, 'Gemini Helium');
+  assert.equal(codenameSlug.shortName, 'helium');
+  assert.equal(codenameSlug.pricing?.input, 1.5);
+
+  assert.equal(h.inferFamilyFromProviderOrKey('gemini-helium'), 'Gemini');
+  assert.equal(formatGenericModelSlug('gemini-4-helium-high'), 'Gemini 4 Helium (High)');
+  assert.equal(formatGenericModelSlug('gemini-4-helium-minimal'), 'Gemini 4 Helium (Minimal)');
+
+  // Review Focus #2: M530-M533 and M559 with empty displayName and empty responseModel
+  for (const [ph, expectedShort, expectedLabel, i, c, o] of [
+    ['MODEL_PLACEHOLDER_M530', 'hydrogen-4-high', 'Gemini 4 Hydrogen (High)', 1.5, 0.075, 7.5],
+    ['MODEL_PLACEHOLDER_M531', 'hydrogen-4-xhigh', 'Gemini 4 Hydrogen (XHigh)', 1.5, 0.075, 7.5],
+    ['MODEL_PLACEHOLDER_M532', 'neon-4-high', 'Gemini 4 Neon (High)', 3, 0.15, 15],
+    ['MODEL_PLACEHOLDER_M533', 'neon-4', 'Gemini 4 Neon (Medium)', 3, 0.15, 15],
+    ['MODEL_PLACEHOLDER_M559', 'helium-4-xhigh', 'Gemini 4 Helium (XHigh)', 1.5, 0.075, 7.5],
+  ]) {
+    const info = h.resolveModelInfo(ph, new Map(), 'API_PROVIDER_GOOGLE_GEMINI', '', '');
+    assert.equal(info.shortName, expectedShort, `${ph} shortName`);
+    assert.equal(info.label, expectedLabel, `${ph} label`);
+    assert.deepEqual(
+      { i: info.pricing?.input, c: info.pricing?.cache, o: info.pricing?.output },
+      { i, c, o },
+      `${ph} pricing`
+    );
+  }
+
+  // Review Focus #1: uncatalogued placeholder with bare responseModel keeps its tier
+  const m599High = h.resolveModelInfo(
+    'MODEL_PLACEHOLDER_M599',
+    new Map(),
+    'API_PROVIDER_GOOGLE_GEMINI',
+    'Gemini Helium (High)',
+    'gemini-4-helium'
+  );
+  assert.equal(m599High.shortName, 'helium-4-high');
+  assert.equal(m599High.pricing?.input, 1.5);
+
+  const m599Minimal = h.resolveModelInfo(
+    'MODEL_PLACEHOLDER_M599',
+    new Map(),
+    'API_PROVIDER_GOOGLE_GEMINI',
+    'Gemini Helium (Minimal)',
+    'gemini-4-helium'
+  );
+  assert.equal(m599Minimal.shortName, 'helium-4-minimal');
+  assert.equal(m599Minimal.pricing?.output, 7.5);
 });
