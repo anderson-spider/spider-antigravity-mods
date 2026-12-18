@@ -583,6 +583,7 @@ export const I18N_MESSAGES_PT_BR = Object.freeze({
   'settings.oth.modelTitle': 'Exibição de modelo',
   'settings.oth.modelFormat': 'Formato do nome',
   'settings.oth.modelShort': 'Apelido curto (ex: argon-4-high)',
+  'settings.oth.modelLabel': 'Nome completo (ex: Gemini 4 Neon (High))',
   'settings.oth.modelUpstream': 'ID bruto (ex: gemini-3.8-flash-n)',
   'settings.oth.modelUpstreamCompact': 'ID enxuto (oculta gemini- / claude- / gpt-)',
   'settings.oth.orchFormat': 'ID da série Orchestrator',

@@ -174,12 +174,12 @@ export function normalizeFontScale(scale) {
 }
 
 /**
- * Normalizes the model identifier display mode (`'short'` | `'upstream_compact'` | `'upstream'`),
+ * Normalizes the model identifier display mode (`'short'` | `'label'` | `'upstream_compact'` | `'upstream'`),
  * preserving compatibility with legacy `showUpstreamModel`.
  *
  * @param {unknown} mode
  * @param {unknown} [legacyShowUpstream]
- * @returns {'short'|'upstream_compact'|'upstream'}
+ * @returns {'short'|'label'|'upstream_compact'|'upstream'}
  */
 export function normalizeModelDisplayMode(mode, legacyShowUpstream) {
   const m = String(mode ?? '').trim().toLowerCase();
@@ -187,6 +187,7 @@ export function normalizeModelDisplayMode(mode, legacyShowUpstream) {
   if (m === 'upstream_compact' || m === 'compact_upstream' || m === 'trimmed') {
     return 'upstream_compact';
   }
+  if (m === 'label' || m === 'name' || m === 'display') return 'label';
   if (m === 'short') return 'short';
   if (legacyShowUpstream === true) return 'upstream';
   return 'short';
@@ -489,7 +490,8 @@ export function normalizeFullSettings(rawInput) {
     ),
     weeklyLimitMode: normalizeWeeklyLimitMode(safeRaw.weeklyLimitMode),
     modelDisplayMode,
-    showUpstreamModel: modelDisplayMode !== 'short',
+    showUpstreamModel:
+      modelDisplayMode === 'upstream' || modelDisplayMode === 'upstream_compact',
     orchestratorIdMode: normalizeOrchestratorIdMode(safeRaw.orchestratorIdMode),
     enableCliStatusLine: safeRaw.enableCliStatusLine !== false,
     showTopbarMultiSession: safeRaw.showTopbarMultiSession !== false,

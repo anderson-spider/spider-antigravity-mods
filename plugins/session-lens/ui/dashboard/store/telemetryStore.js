@@ -1626,7 +1626,8 @@ export async function saveSettingsPatch(patch) {
       safePatch.showUpstreamModel
     );
     safePatch.modelDisplayMode = normDisp;
-    safePatch.showUpstreamModel = normDisp !== 'short';
+    safePatch.showUpstreamModel =
+      normDisp === 'upstream' || normDisp === 'upstream_compact';
   } else if (Object.prototype.hasOwnProperty.call(safePatch, 'showUpstreamModel')) {
     safePatch.showUpstreamModel = Boolean(safePatch.showUpstreamModel);
     safePatch.modelDisplayMode = safePatch.showUpstreamModel ? 'upstream' : 'short';

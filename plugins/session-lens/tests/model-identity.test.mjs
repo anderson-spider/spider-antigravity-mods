@@ -969,3 +969,128 @@ test('Gemini Helium pricing, M530-M533 empty-display fallback, and tieredSlug pr
   assert.equal(m599Minimal.shortName, 'helium-4-minimal');
   assert.equal(m599Minimal.pricing?.output, 7.5);
 });
+
+test('resolveModelDisplayInfo and mergeModelsByDisplayName support label mode', () => {
+  const prevLang = i18nStore.getState().locale;
+  setI18nLanguage('en-US');
+  try {
+    // Standard model shows full label while keeping upstream in tooltip title
+    const std = resolveModelDisplayInfo(
+      {
+        shortName: 'neon-4-high',
+        label: 'Gemini 4 Neon (High)',
+        upstreamName: 'gemini-4-neon',
+      },
+      { modelDisplayMode: 'label', showUpstreamModel: false }
+    );
+    assert.equal(std.text, 'Gemini 4 Neon (High)');
+    assert.equal(std.baseText, 'Gemini 4 Neon (High)');
+    assert.equal(std.title, 'gemini-4-neon');
+
+    // Standard model without upstream falls back to label in title
+    const stdNoUpstream = resolveModelDisplayInfo(
+      { shortName: 'helium-4-xhigh', label: 'Gemini 4 Helium (XHigh)' },
+      { modelDisplayMode: 'label' }
+    );
+    assert.equal(stdNoUpstream.text, 'Gemini 4 Helium (XHigh)');
+    assert.equal(stdNoUpstream.title, 'Gemini 4 Helium (XHigh)');
+
+    // Review Focus #4: Orchestrator series render human-readable names in label mode
+    const orchNeon = resolveModelDisplayInfo(
+      {
+        modelKey: 'MODEL_PLACEHOLDER_M537',
+        modelShort: 'orch-neon',
+        modelLabel: 'Orchestrator (Neon)',
+        modelUpstream: 'gemini-pro-orchestrator-neon (neon-4)',
+      },
+      { modelDisplayMode: 'label', orchestratorIdMode: 'compact' }
+    );
+    assert.equal(orchNeon.text, 'Orchestrator (Neon)');
+    assert.equal(orchNeon.title, 'gemini-pro-orchestrator-neon (neon-4)');
+
+    const orchWorker = resolveModelDisplayInfo(
+      {
+        modelKey: 'MODEL_PLACEHOLDER_M669',
+        modelShort: 'hydrogen-4',
+        modelLabel: 'Orchestrator Worker (Hydrogen)',
+        modelUpstream: 'gemini-flash-worker-agy (hydrogen-4)',
+      },
+      { modelDisplayMode: 'label', orchestratorIdMode: 'compact' }
+    );
+    assert.equal(orchWorker.text, 'Orchestrator Worker (Hydrogen)');
+
+    const orchHelium = resolveModelDisplayInfo(
+      {
+        modelKey: 'MODEL_PLACEHOLDER_M991',
+        responseModel: 'gemini-pro-orchestrator',
+        modelLabel: 'Orchestrator (Helium)',
+      },
+      { modelDisplayMode: 'label', orchestratorIdMode: 'compact' }
+    );
+    assert.equal(orchHelium.text, 'Orchestrator (Helium)');
+
+    // Placeholder or empty labels never leak MODEL_PLACEHOLDER_* for Orchestrator series
+    const orchNeonNoLabel = resolveModelDisplayInfo(
+      {
+        modelKey: 'MODEL_PLACEHOLDER_M537',
+        modelShort: 'orch-neon',
+        modelLabel: 'MODEL_PLACEHOLDER_M537',
+      },
+      { modelDisplayMode: 'label', orchestratorIdMode: 'compact' }
+    );
+    assert.equal(orchNeonNoLabel.text, 'Orchestrator (Neon)');
+
+    const orchWorkerNoLabel = resolveModelDisplayInfo(
+      {
+        modelKey: 'MODEL_PLACEHOLDER_M669',
+        modelLabel: '',
+      },
+      { modelDisplayMode: 'label', orchestratorIdMode: 'compact' }
+    );
+    assert.equal(orchWorkerNoLabel.text, 'Orchestrator Worker (Hydrogen)');
+
+    // Review Focus #5: compaction suffix stays intact in text and stripped from baseText
+    const compacted = resolveModelDisplayInfo(
+      {
+        modelShort: 'hydrogen-4-xhigh·压缩',
+        modelLabel: 'Gemini 4 Hydrogen (XHigh) [自动压缩]',
+        modelUpstream: 'gemini-4-hydrogen',
+        isCompactionStep: true,
+      },
+      { modelDisplayMode: 'label' }
+    );
+    assert.equal(compacted.baseText, 'Gemini 4 Hydrogen (XHigh)');
+    assert.ok(compacted.compactionSuffix.length > 0);
+    assert.equal(compacted.text, `Gemini 4 Hydrogen (XHigh)${compacted.compactionSuffix}`);
+
+    // Review Focus #5: mergeModelsByDisplayName keeps distinct labels separate even with shared upstreamName
+    const mergedLabel = mergeModelsByDisplayName(
+      [
+        {
+          label: 'Gemini 4 Helium (High)',
+          shortName: 'helium-4-high',
+          upstreamName: 'gemini-4-helium',
+          calls: 2,
+          totalTokens: 1000,
+          costUsd: 0.01,
+        },
+        {
+          label: 'Gemini 4 Helium (XHigh)',
+          shortName: 'helium-4-xhigh',
+          upstreamName: 'gemini-4-helium',
+          calls: 3,
+          totalTokens: 2000,
+          costUsd: 0.02,
+        },
+      ],
+      { modelDisplayMode: 'label', showUpstreamModel: false }
+    );
+    assert.equal(mergedLabel.length, 2);
+    assert.deepEqual(
+      mergedLabel.map((m) => m.displayText),
+      ['Gemini 4 Helium (High)', 'Gemini 4 Helium (XHigh)']
+    );
+  } finally {
+    setI18nLanguage(prevLang);
+  }
+});
