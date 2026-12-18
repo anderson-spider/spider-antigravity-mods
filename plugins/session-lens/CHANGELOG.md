@@ -1,5 +1,23 @@
 # Changelog
 
+## 3.1.0 - 2026-12-18
+
+### Added
+
+- **Gemini Helium Pricing & Identity (`pricing-catalog.json`, `backend/model-pricing.mjs`):**
+  - Added `gemini-4-helium*` (`xhigh`, `high`, `medium`, `low`, `minimal`, `tiered`, base) and `gemini-helium*` entries (`$1.50` input / `$0.075` implicit cache / `$7.50` output per 1M tokens) and mapped `MODEL_PLACEHOLDER_M559` to `Gemini 4 Helium (XHigh)`.
+  - Added `helium` to `inferFamilyFromProviderOrKey` and `formatGenericModelSlug`, plus `minimal` tier label support.
+- **Full-Name Model Display Mode (`modelDisplayMode: 'label'`):**
+  - Added `label` (`Full Name` / `Nome completo`) to **Settings > Other > Model Name Format** (keeping `short` as the default), updating `resolveModelDisplayInfo`, `mergeModelsByDisplayName`, `Steps`, `SettingsOtherTab`, `en-US`/`pt-BR` i18n, inline `health-card`, and the MCP `session_lens_session_health` summary.
+  - Widened `.step-model-cell` to `236px` in `label` mode (`is-model-label-mode`) so full names stay readable without truncating thinking tiers.
+  - Kept `showUpstreamModel` derived strictly as `modelDisplayMode === 'upstream' || modelDisplayMode === 'upstream_compact'`.
+
+### Fixed
+
+- **Missing Neon/Hydrogen Placeholders & Tier Precedence (`pricing-catalog.json`, `backend/model-pricing.mjs`):**
+  - Backfilled `MODEL_PLACEHOLDER_M530`–`M533` and `gemini-4-hydrogen-tiered-{high,xhigh}` so steps arriving with empty `modelDisplayName` and `responseModel` resolve pricing and labels instead of returning `null`.
+  - Resolved tiered display names before falling back to un-tiered `responseModel` slugs so future placeholders preserve thinking-level suffixes (e.g., `helium-4-high` instead of bare `helium-4`).
+
 ## 3.0.1 - 2026-12-07
 
 ### Changed
