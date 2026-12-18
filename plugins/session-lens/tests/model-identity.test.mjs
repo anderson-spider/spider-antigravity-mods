@@ -929,6 +929,7 @@ test('Gemini Helium pricing, M530-M533 empty-display fallback, and tieredSlug pr
   assert.equal(h.inferFamilyFromProviderOrKey('gemini-helium'), 'Gemini');
   assert.equal(formatGenericModelSlug('gemini-4-helium-high'), 'Gemini 4 Helium (High)');
   assert.equal(formatGenericModelSlug('gemini-4-helium-minimal'), 'Gemini 4 Helium (Minimal)');
+  assert.equal(h.getBaseModelLabel('Gemini 4 Helium (Minimal)'), 'Gemini 4 Helium');
 
   // Review Focus #2: M530-M533 and M559 with empty displayName and empty responseModel
   for (const [ph, expectedShort, expectedLabel, i, c, o] of [

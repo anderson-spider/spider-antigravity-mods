@@ -151,7 +151,7 @@ export function getBaseModelLabel(label = '') {
   return (
     String(label || '')
       .replace(/\bFlash-Lite\b/gi, 'Flash Lite')
-      .replace(/\s*\((?:Max|XHigh|High|Medium|Low|Thinking|Extra Low|Tiered|Preview)\)\s*$/i, '')
+      .replace(/\s*\((?:Max|XHigh|High|Medium|Low|Minimal|Thinking|Extra Low|Tiered|Preview)\)\s*$/i, '')
       .trim() || String(label || 'Unknown Model')
   );
 }
