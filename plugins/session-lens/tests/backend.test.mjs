@@ -2350,10 +2350,22 @@ test('v1.5 feedback settings schema: custom token combo DSL, 3-way model display
   assert.equal(h.normalizeStepTokenComboFormat('contexto:entrada:resposta:pensamento:total'), 'context:in:reply:think');
   assert.equal(h.normalizeStepTokenComboFormat('invalid:foo'), 'context:in:cache');
 
-  // 2. 3-way model display mode & legacy showUpstreamModel round-trip
+  // 2. 4-way model display mode & legacy showUpstreamModel round-trip
   assert.equal(h.normalizeModelDisplayMode('upstream_compact', false), 'upstream_compact');
+  assert.equal(h.normalizeModelDisplayMode('label', false), 'label');
+  assert.equal(h.normalizeModelDisplayMode('label', true), 'label');
+  assert.equal(h.normalizeModelDisplayMode('name', false), 'label');
+  assert.equal(h.normalizeModelDisplayMode('display', false), 'label');
   assert.equal(h.normalizeModelDisplayMode(undefined, true), 'upstream');
   assert.equal(h.normalizeModelDisplayMode(undefined, false), 'short');
+
+  const labelRes = h.executeSettingsAction({
+    modelDisplayMode: 'label',
+    showUpstreamModel: true,
+  });
+  assert.equal(labelRes.ok, true);
+  assert.equal(labelRes.updated.modelDisplayMode, 'label');
+  assert.equal(labelRes.updated.showUpstreamModel, false);
 
   const compactRes = h.executeSettingsAction({
     modelDisplayMode: 'upstream_compact',

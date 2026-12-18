@@ -228,6 +228,15 @@ export function formatFindingForLocale(finding, locale = 'en-US') {
   return interpolate(tpl, vars);
 }
 
+function pickHealthModel(payload, fallback = '') {
+  const conv = payload?.conversation || {};
+  const preferred =
+    payload?.modelDisplayMode === 'label'
+      ? conv.activeModelLabel || conv.activeModelShort
+      : conv.activeModelShort || conv.activeModelLabel;
+  return preferred || fallback;
+}
+
 export function formatHealthContextAttachment(payload, locale = 'en-US') {
   const conv = payload?.conversation || {};
   const ctx = payload?.context || {};
@@ -237,7 +246,7 @@ export function formatHealthContextAttachment(payload, locale = 'en-US') {
   const hygiene = health.hygiene || {};
   const status = String(health.status || 'healthy').toUpperCase();
   const title = conv.title || conv.cascadeId || 'current session';
-  const model = conv.activeModelShort || conv.activeModelLabel || 'unknown';
+  const model = pickHealthModel(payload, 'unknown');
   const lines = [
     `[Session Lens Session Health] Status: ${status} | Session: ${title} | Model: ${model} | Steps: ${Number(health.evaluatedSteps || conv.stepCount || 0)}`,
   ];
@@ -423,8 +432,9 @@ function mountHealthCard() {
 
     const sessionMetaParts = [];
     if (conv.title) sessionMetaParts.push(conv.title);
-    if (conv.activeModelShort || conv.activeModelLabel) {
-      sessionMetaParts.push(conv.activeModelShort || conv.activeModelLabel);
+    const headerModel = pickHealthModel(payload);
+    if (headerModel) {
+      sessionMetaParts.push(headerModel);
     }
     if (Number(conv.subagentCount || 0) > 0) {
       sessionMetaParts.push(interpolate(dict.subSubs, { count: conv.subagentCount }));

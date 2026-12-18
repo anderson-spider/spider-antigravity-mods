@@ -384,6 +384,19 @@ describe('Session Lens MCP App server', () => {
     assert.match(summaryText, /Gaps >60s: 3\/10/);
     assert.match(summaryText, /sustained_cache_collapse/);
     assert.match(formatSessionHealthSummary(null), /unavailable/i);
+
+    const shortSummary = formatSessionHealthSummary({
+      ...sampleHealthPayload,
+      modelDisplayMode: 'short',
+    });
+    assert.match(shortSummary, /\(carbon-4-high, 18 steps\)/);
+
+    const labelSummary = formatSessionHealthSummary({
+      ...sampleHealthPayload,
+      modelDisplayMode: 'label',
+    });
+    assert.match(labelSummary, /\(Gemini 4 Carbon \(High\), 18 steps\)/);
+    assert.doesNotMatch(labelSummary, /carbon-4-high/);
   });
 
   it('dispatches session_lens_api routes including /api/session-health and rejects unsupported routes', async () => {

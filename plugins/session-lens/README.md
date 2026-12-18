@@ -54,7 +54,7 @@ Session Lens tracks token throughput, latency, context allocation, per-step and 
 - **Live Telemetry Cards:** Tracks output speed (`tok/s`), time-to-first-token (`TTFT`), session average throughput, step/session USD estimates, cache hit rate, tightest quota pool, and total session tokens.
 - **10-Category Context Inspector:** Breaks down the active prompt window across assistant replies, tool results, user input, subagent notifications, checkpoints, system prompt, system tools, MCP tools, skills, and user rules, with main/subagent switching.
 - **Multi-Pool Quotas:** Monitors 5-hour and weekly quotas, reset countdowns, and per-cycle token/cost totals across `Gemini`, `Gemini 4 Argon`, `Gemini 4 Carbon`, and `Claude & GPT` pools.
-- **Call & Trend Breakdown:** Inspects **By Step** and **By Model** records with configurable columns, custom token combo formats, turn rails, and aggregated usage views (`Today`, `1d`, `7d`, `14d`, `30d`, `All`, or custom date ranges).
+- **Call & Trend Breakdown:** Inspects **By Step** and **By Model** records with configurable columns, model name formats (`short`, full `label`, `upstream`, `upstream_compact`), custom token combo formats, turn rails, and aggregated usage views (`Today`, `1d`, `7d`, `14d`, `30d`, `All`, or custom date ranges).
 - **Host-Integrated & Bilingual (`en-US` / `pt-BR`):** Applies Antigravity `HostContext` theme, CSS variables, fonts, and locale across all MCP App surfaces and the CLI `statusLine`, with `Follow System` defaulting to `en-US`.
 
 ## Installation

@@ -10,7 +10,7 @@ Native plugins for [Google Antigravity](https://antigravity.google) by [anderson
 | [`gitlab`](./plugins/gitlab) | `0.9.1` | Work on GitLab merge requests, comments, draft notes, pipelines, jobs, and labels with an interactive MR Dashboard (adaptive live sync, multi-repo tracking, isolated worktree checkout, hierarchical diff file tree, granular Fix/Add-to-chat handoffs, bundled `gitlab-code-review` multi-axis review skill, Global sidebar & side pane) across `gitlab.com` and self-hosted GitLab instances. |
 | [`sonarqube`](./plugins/sonarqube) | `0.1.2` | Read-only SonarQube 9.x diagnostics (quality gate, project and per-file coverage/measures, open issues, rule descriptions, security hotspots, branches, and pull requests) with native Antigravity credential variables and optional isolated `stage` environment support. |
 | [`tailscale`](./plugins/tailscale) | `0.1.2` | Query and manage your tailnet through the Tailscale API v2 (devices, subnet routes, exit nodes, ACLs/grants in HuJSON, MagicDNS, auth keys, and webhooks) with API key or OAuth trust credential support. |
-| [`session-lens`](./plugins/session-lens) | `3.0.1` | Local offline MCP App and CLI `statusLine` telemetry monitor for token usage, generation speed (`tok/s`), TTFT, context breakdown, per-step and historical tool call telemetry, quota pace, and Session Health diagnostics (full left sidebar `global`, focused right side pane `aux_pane`, and inline chat health card). |
+| [`session-lens`](./plugins/session-lens) | `3.1.0` | Local offline MCP App and CLI `statusLine` telemetry monitor for token usage, generation speed (`tok/s`), TTFT, context breakdown, per-step and historical tool call telemetry, quota pace, and Session Health diagnostics (full left sidebar `global`, focused right side pane `aux_pane`, and inline chat health card). |
 
 ## Prerequisites
 
@@ -26,7 +26,7 @@ agy plugin install https://github.com/anderson-spider/spider-antigravity-mods/tr
 agy plugin install https://github.com/anderson-spider/spider-antigravity-mods/tree/gitlab-v0.9.1/plugins/gitlab
 agy plugin install https://github.com/anderson-spider/spider-antigravity-mods/tree/sonarqube-v0.1.2/plugins/sonarqube
 agy plugin install https://github.com/anderson-spider/spider-antigravity-mods/tree/tailscale-v0.1.2/plugins/tailscale
-agy plugin install https://github.com/anderson-spider/spider-antigravity-mods/tree/session-lens-v3.0.1/plugins/session-lens
+agy plugin install https://github.com/anderson-spider/spider-antigravity-mods/tree/session-lens-v3.1.0/plugins/session-lens
 ```
 
 Alternatively, install the latest `main` subdirectory or verify and unpack the lean GitHub Release `.zip` archive (which ships runtime-only files without `tests/` or screenshots, accompanied by `.sha256` checksums and GitHub build provenance attestations):

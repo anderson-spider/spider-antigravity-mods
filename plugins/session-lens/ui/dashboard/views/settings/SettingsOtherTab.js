@@ -22,6 +22,7 @@ import { CustomSelect } from '../../components/ui/CustomSelect.js';
 function getStepModelDisplayOptions() {
   return [
     { value: 'short', label: t('settings.oth.modelShort') },
+    { value: 'label', label: t('settings.oth.modelLabel') },
     { value: 'upstream', label: t('settings.oth.modelUpstream') },
     { value: 'upstream_compact', label: t('settings.oth.modelUpstreamCompact') },
   ];
@@ -109,7 +110,7 @@ export const SettingsOtherTab = defineComponent({
         try {
           await saveSettingsPatch({
             modelDisplayMode: nextMode,
-            showUpstreamModel: nextMode !== 'short',
+            showUpstreamModel: nextMode === 'upstream' || nextMode === 'upstream_compact',
           });
           showModelFeedback(t('settings.saved'), 1500);
         } catch {

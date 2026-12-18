@@ -144,6 +144,10 @@
   vertical-align: bottom;
 }
 
+.is-model-label-mode .step-model-cell {
+  --step-model-max-w: 236px;
+}
+
 .step-model-name {
   overflow: hidden;
   text-overflow: ellipsis;

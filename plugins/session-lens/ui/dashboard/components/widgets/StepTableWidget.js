@@ -1561,6 +1561,7 @@ export const StepTableWidget = defineComponent({
       patchClasses(stepsTableEl, {
         'has-turn-rail': railActive,
         'is-virtualized': isVirtualized,
+        'is-model-label-mode': displaySettings.modelDisplayMode === 'label',
       });
 
       let hasReasonFlags = null;

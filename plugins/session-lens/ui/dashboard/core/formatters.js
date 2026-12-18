@@ -363,7 +363,7 @@ export const normalizeOrchestratorIdDisplayMode = normalizeOrchestratorIdMode;
  * - Orchestrator 系列（`Orchestrator (Carbon)`、`Orchestrator (Argon)`、`Orchestrator (Neon)`、`gemini-flash-worker-agy` / `M669`）
  *   独立遵循 `orchestratorIdMode`（`'compact'` 显示 `orchestrator-carbon` / `orchestrator-argon` / `orchestrator-neon` / `worker-agy-hydrogen`；
  *   `'full'` 显示带括号标注的完整上游 ID），不受普通模型显示模式影响；
- * - 其余普通模型遵循 `modelDisplayMode`（`'short'` | `'upstream_compact'` | `'upstream'`，兼容旧版布尔 `showUpstreamModel`）；
+ * - 其余普通模型遵循 `modelDisplayMode`（`'short'` | `'label'` | `'upstream_compact'` | `'upstream'`，兼容旧版布尔 `showUpstreamModel`）；
  * - 独立拆分 `baseText` 与 `compactionSuffix`（`·压缩`），供步骤表单独保护压缩尾标永不截断。
  *
  * @param {object|null|undefined} target
@@ -378,7 +378,8 @@ export function resolveModelDisplayInfo(target, settings = {}, options = {}) {
         ? 'upstream'
         : 'short'
       : normalizeModelDisplayMode(settings?.modelDisplayMode, settings?.showUpstreamModel);
-  const showUpstream = modelDisplayMode !== 'short';
+  const showUpstream =
+    modelDisplayMode === 'upstream' || modelDisplayMode === 'upstream_compact';
   const orchestratorMode = normalizeOrchestratorIdDisplayMode(
     typeof settings === 'object' && settings ? settings.orchestratorIdMode : 'compact'
   );
@@ -483,7 +484,30 @@ export function resolveModelDisplayInfo(target, settings = {}, options = {}) {
         : `gemini-pro-orchestrator-${dynamicOrchVariant}`;
     }
     if (compactId) {
-      const baseText = orchestratorMode === 'full' ? fullId : compactId;
+      const cleanLabel = stripCompactionMarker(labelText);
+      const validOrchLabel =
+        cleanLabel && !/^MODEL_PLACEHOLDER_/i.test(cleanLabel) ? cleanLabel : '';
+      const labelId = isOrchWorker
+        ? validOrchLabel || 'Orchestrator Worker (Hydrogen)'
+        : validOrchLabel ||
+          `Orchestrator (${
+            (isKnownOrchNeonPh || dynamicOrchVariant === 'neon'
+              ? 'neon'
+              : isKnownOrchArgonPh || dynamicOrchVariant === 'argon'
+                ? 'argon'
+                : isKnownOrchCarbonPh ||
+                    dynamicOrchVariant === 'carbon' ||
+                    (hasBareProOrch && !dynamicOrchVariant)
+                  ? 'carbon'
+                  : dynamicOrchVariant
+            ).replace(/^[a-z]/, (ch) => ch.toUpperCase())
+          })`;
+      const baseText =
+        modelDisplayMode === 'label'
+          ? labelId
+          : orchestratorMode === 'full'
+            ? fullId
+            : compactId;
       const text = `${baseText}${compactionSuffix}`;
       const multiUpstream =
         Array.isArray(target.upstreamModels) && target.upstreamModels.length > 1
@@ -504,9 +528,11 @@ export function resolveModelDisplayInfo(target, settings = {}, options = {}) {
   const rawSelected =
     (showUpstream
       ? upstreamText || responseText || shortText || labelText
-      : preferLabelInShort
-        ? labelText || shortText
-        : shortText || labelText) || fallback;
+      : modelDisplayMode === 'label'
+        ? labelText || shortText || upstreamText || responseText
+        : preferLabelInShort
+          ? labelText || shortText
+          : shortText || labelText) || fallback;
   const cleanRawBase = stripCompactionMarker(rawSelected) || fallback;
   const baseText =
     modelDisplayMode === 'upstream_compact'
@@ -514,12 +540,15 @@ export function resolveModelDisplayInfo(target, settings = {}, options = {}) {
       : cleanRawBase;
   const text = `${baseText}${compactionSuffix}`;
   const fullUpstreamWithSuffix = `${cleanRawBase}${compactionSuffix}`;
+  const cleanUpstreamHint = stripCompactionMarker(upstreamText || responseText);
   const standardTitle =
     showUpstream && Array.isArray(target.upstreamModels) && target.upstreamModels.length > 1
       ? target.upstreamModels.join(' / ')
       : showUpstream
         ? fullUpstreamWithSuffix
-        : text;
+        : modelDisplayMode === 'label' && cleanUpstreamHint
+          ? `${cleanUpstreamHint}${compactionSuffix}`
+          : text;
   return {
     text,
     baseText,
@@ -542,10 +571,13 @@ export function resolveModelDisplayInfo(target, settings = {}, options = {}) {
  */
 export function mergeModelsByDisplayName(models = [], settings = {}, options = {}) {
   if (!Array.isArray(models) || models.length === 0) return [];
-  const showUpstream =
+  const mode =
     typeof settings === 'boolean'
       ? settings
-      : normalizeModelDisplayMode(settings?.modelDisplayMode, settings?.showUpstreamModel) !== 'short';
+        ? 'upstream'
+        : 'short'
+      : normalizeModelDisplayMode(settings?.modelDisplayMode, settings?.showUpstreamModel);
+  const showUpstream = mode === 'upstream' || mode === 'upstream_compact';
   const byDisplay = new Map();
 
   for (const m of models) {
