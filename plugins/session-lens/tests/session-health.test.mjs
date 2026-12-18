@@ -704,3 +704,52 @@ test('cli-sqlite-reader decodes step_type=101 SYSTEM_MESSAGE plan-mode notices o
   assert.equal(traj.steps[0].type, 'CORTEX_STEP_TYPE_SYSTEM_MESSAGE');
   assert.match(traj.steps[0].systemMessage?.message || traj.steps[0].content || '', /Plan mode is on:/);
 });
+
+test('executeSessionHealthAction exposes persisted modelDisplayMode', async () => {
+  const t0 = Date.parse('2026-12-18T12:00:00Z');
+  const h = backendHarness({
+    clock: () => t0 + 10_000,
+    summaries: {
+      'conv-mode': { summary: 'Mode Test', status: 'CASCADE_RUN_STATUS_IDLE' },
+    },
+    trajectories: {
+      'conv-mode': {
+        trajectory: {
+          steps: [
+            {
+              type: 'CORTEX_STEP_TYPE_PLANNER_RESPONSE',
+              status: 'CORTEX_STEP_STATUS_DONE',
+              metadata: {
+                sourceTrajectoryStepInfo: { stepIndex: 0 },
+                createdAt: new Date(t0).toISOString(),
+                completedAt: new Date(t0 + 2_000).toISOString(),
+                modelUsage: {
+                  model: 'MODEL_PLACEHOLDER_M559',
+                  responseModel: 'gemini-4-helium',
+                  modelDisplayName: 'Gemini Helium (XHigh)',
+                  apiProvider: 'API_PROVIDER_GOOGLE_GEMINI',
+                  inputTokens: '1000',
+                  cacheReadTokens: '0',
+                  outputTokens: '200',
+                },
+              },
+            },
+          ],
+        },
+      },
+    },
+  });
+
+  const defaultRes = await h.executeSessionHealthAction({ conversationId: 'conv-mode' });
+  assert.equal(defaultRes.status, 200);
+  const defaultBody = JSON.parse(defaultRes.body);
+  assert.equal(defaultBody.modelDisplayMode, 'short');
+  assert.equal(defaultBody.conversation.activeModelShort, 'helium-4-xhigh');
+
+  h.executeSettingsAction({ modelDisplayMode: 'label' });
+  const labelRes = await h.executeSessionHealthAction({ conversationId: 'conv-mode' });
+  assert.equal(labelRes.status, 200);
+  const labelBody = JSON.parse(labelRes.body);
+  assert.equal(labelBody.modelDisplayMode, 'label');
+  assert.equal(labelBody.conversation.activeModelLabel, 'Gemini 4 Helium (XHigh)');
+});

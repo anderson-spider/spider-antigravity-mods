@@ -293,7 +293,11 @@ export function formatSessionHealthSummary(payload) {
 
   const status = String(health.status || 'healthy').toUpperCase();
   const title = String(conv.title || conv.cascadeId || 'latest session').trim();
-  const model = String(conv.activeModelShort || conv.activeModelLabel || 'unknown model').trim();
+  const model = String(
+    (payload.modelDisplayMode === 'label'
+      ? conv.activeModelLabel || conv.activeModelShort
+      : conv.activeModelShort || conv.activeModelLabel) || 'unknown model'
+  ).trim();
   const steps = Number(health.evaluatedSteps ?? conv.stepCount ?? 0);
 
   const lines = [`Session Health: ${status} · ${title} (${model}, ${steps} steps)`];

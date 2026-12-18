@@ -216,6 +216,7 @@ export async function executeSessionHealthAction(data) {
 
   const responsePayload = {
     generatedAtMs: Date.now(),
+    modelDisplayMode: loadSettings().modelDisplayMode,
     conversation: {
       cascadeId: String(active.cascadeId || ''),
       title: String(active.title || ''),
